@@ -1,13 +1,15 @@
 # HUST Sandbox 2D — Trường ĐH Bách khoa Hà Nội
 
+**Chơi trực tiếp trên web (GitHub Pages):** https://duyjohn1412.github.io/hust-game/
+
 Game nhập vai khám phá thế giới mở 2D phong cách **orthographic 3/4 pixel-art**, tái hiện khuôn viên **Đại học Bách khoa Hà Nội (HUST)** và các tuyến phố xung quanh (Giải Phóng, Đại Cồ Việt, Trần Đại Nghĩa, Tạ Quang Bửu, Lê Thanh Nghị, Bệnh viện Bạch Mai).
 
 ## Tính năng nổi bật
 
-- **Bản đồ 5400 × 4200 theo địa lý thực tế**:
-  - Đầy đủ các công trình biểu tượng: **Cổng Parabol**, **Tòa nhà C1**, **Hội trường C2**, **Cụm C3–C4–C5–C7–C9–C10**, **Thư viện Tạ Quang Bửu (10F)**, **Hồ Tiền**, **Cụm chữ U D3 – Dãy nối D3-5 – D5**, **Nhà B1 (SoICT)**, **D2A–D6–D7–D8–D9**, **KTX B9** (có **lỗ hổng song sắt** & nhiệm vụ trèo rào đêm né đèn pin bảo vệ), **Sân vận động & Bể bơi Bách Khoa**.
+- **Bản đồ 4600 × 3800 mật độ sát thực tế theo Google Maps / OSM**:
+  - Đầy đủ các công trình biểu tượng đúng vị trí thực tế: **Cổng Parabol**, **Tòa nhà C1**, **Hội trường C2**, **Cụm C3–C4–C5–C10 & ITIMS** (phía Đông Quảng trường C1), **Tòa nhà C7 (10F)**, **Nhà C9**, **Thư viện Tạ Quang Bửu (10F)**, **Hồ Tiền**, **Cụm chữ U D3 – Dãy nối D3-5 – D5**, **Nhà B1 (SoICT)**, **D2A–D6–D7–D8–D9**, **KTX B9** (có **lỗ hổng song sắt** & nhiệm vụ trèo rào đêm né đèn pin bảo vệ), **Sân vận động, Bể bơi, Nhà thi đấu & Nhà TC** phía Đông Trần Đại Nghĩa, cùng **ĐH Xây dựng Hà Nội**.
   - Các tuyến phố Bách – Kinh – Xây sầm uất: góc **Highlands Coffee Bách Khoa** đối diện **Bia đá Cổng Trần Đại Nghĩa**, **ADCBook**, **Mixue**, **Paris Gâteaux**, **WinMart+**, và **Billiards Phú Kỳ (148 Lê Thanh Nghị)** chơi minigame **8-Ball Pool**.
-- **94 công trình 100% có thể đi vào**: 17 mẫu nội thất riêng biệt đúng chức năng, hệ thống thang bộ (`Giữ E` lên / `Giữ Q` xuống) và **thang máy chạy thời gian thực** có giờ cao điểm.
+- **102 công trình 100% có thể đi vào**: 17 mẫu nội thất riêng biệt đúng chức năng, hệ thống thang bộ (`Giữ E` lên / `Giữ Q` xuống) và **thang máy chạy thời gian thực** có giờ cao điểm.
 - **Tư liệu & ảnh thực tế HUST**: Nhấn **`[I]`** gần công trình hoặc cổng/bia đá để xem ảnh thực tế (từ **HUSTMap**, **Wikimedia Commons**, và tư liệu kiến trúc HUST) cùng thông tin chi tiết & bảng giá các điểm trông giữ xe.
 - **HUSTMap `[M]`**: Phóng to/thu nhỏ trên minimap & bản đồ lớn, tìm kiếm công trình, ghim **GPS**, hoặc **Đi nhanh**.
 

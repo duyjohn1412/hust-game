@@ -227,7 +227,7 @@ export class HustWorldScene extends Phaser.Scene {
       'prop_tang_da',
     ];
     for (const k of buildingKeys) {
-      this.load.image(k, `/assets/buildings/${k}.png`);
+      this.load.image(k, `assets/buildings/${k}.png`);
     }
   }
 
