@@ -1,0 +1,920 @@
+import { getBuildingInterior } from '../data/interiors';
+import { getPlaceInfoForBuilding } from '../data/placeInfo';
+import { PoolGameController, PoolMatchConfig } from '../minigames/PoolGame';
+import { GameSnapshot, HustWorldScene } from '../scenes/HustWorldScene';
+import { BuildingFeature, DialogueChoice, ElevatorCabinState, NpcDef, PlaceInfoEntry } from '../types/map';
+
+interface DirectoryEntry {
+  name: string;
+  subtitle: string;
+  x: number;
+  y: number;
+  category: string;
+  priority: number;
+}
+
+const FLAGSHIP_NAMES = ['Tạ Quang Bửu', 'C1', 'D3', 'D5', 'C7', 'Nhà B1', 'B9', 'Phú Kỳ', 'Highlands', 'Bạch Mai'];
+
+function normalizeSearch(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+}
+
+export class HudController {
+  private scene!: HustWorldScene;
+
+  private minimapCanvas = document.getElementById('minimap-canvas') as HTMLCanvasElement;
+  private minimapLabel = document.getElementById('minimap-label') as HTMLElement;
+  private clockText = document.getElementById('hud-clock') as HTMLElement;
+  private rushBadge = document.getElementById('hud-rush') as HTMLElement;
+  private moneyText = document.getElementById('hud-money') as HTMLElement;
+  private staminaBar = document.getElementById('hud-stamina-bar') as HTMLElement;
+  private staminaText = document.getElementById('hud-stamina-text') as HTMLElement;
+  private starsText = document.getElementById('hud-stars') as HTMLElement;
+  private knowledgeText = document.getElementById('hud-knowledge') as HTMLElement;
+  private drlText = document.getElementById('hud-drl') as HTMLElement;
+  private locationBanner = document.getElementById('location-banner') as HTMLElement;
+  private promptBar = document.getElementById('prompt-bar') as HTMLElement;
+  private toastEl = document.getElementById('toast-box') as HTMLElement;
+
+  // RPG Dialogue panel
+  private dialoguePanel = document.getElementById('dialogue-panel') as HTMLElement;
+  private dlgNpcName = document.getElementById('dlg-npc-name') as HTMLElement;
+  private dlgNpcRole = document.getElementById('dlg-npc-role') as HTMLElement;
+  private dlgText = document.getElementById('dlg-text') as HTMLElement;
+  private dlgChoicesEl = document.getElementById('dlg-choices') as HTMLElement;
+  private dlgCloseBtn = document.getElementById('dlg-close-btn') as HTMLButtonElement;
+
+  // Vertical floor stack panel
+  private floorPanel = document.getElementById('floor-panel') as HTMLElement;
+  private floorPanelTitle = document.getElementById('floor-panel-title') as HTMLElement;
+  private floorStackList = document.getElementById('floor-stack-list') as HTMLElement;
+
+  // Native <dialog> modals
+  private mapDialog = document.getElementById('hustmap-dialog') as HTMLDialogElement;
+  private fullMapCanvas = document.getElementById('fullmap-canvas') as HTMLCanvasElement;
+  private directoryList = document.getElementById('directory-list') as HTMLElement;
+  private dirSearchInput = document.getElementById('dir-search') as HTMLInputElement;
+  private dirCountEl = document.getElementById('dir-count') as HTMLElement;
+  private mapZoomInBtn = document.getElementById('map-zoom-in') as HTMLButtonElement;
+  private mapZoomOutBtn = document.getElementById('map-zoom-out') as HTMLButtonElement;
+  private mapZoomResetBtn = document.getElementById('map-zoom-reset') as HTMLButtonElement;
+  private mapZoomLabel = document.getElementById('map-zoom-label') as HTMLElement;
+  private mapSelectedBar = document.getElementById('map-selected-bar') as HTMLElement;
+  private mapSelectedName = document.getElementById('map-selected-name') as HTMLElement;
+  private mapSelectedSub = document.getElementById('map-selected-sub') as HTMLElement;
+  private mapSelectedGpsBtn = document.getElementById('map-selected-gps') as HTMLButtonElement;
+  private mapSelectedGoBtn = document.getElementById('map-selected-go') as HTMLButtonElement;
+  private mapSelectedInfoBtn = document.getElementById('map-selected-info-btn') as HTMLButtonElement;
+
+  private placeInfoDialog = document.getElementById('place-info-dialog') as HTMLDialogElement;
+  private placeCategoryBadge = document.getElementById('place-category-badge') as HTMLElement;
+  private placeInfoTitle = document.getElementById('place-info-title') as HTMLElement;
+  private placePhotoWrap = document.getElementById('place-photo-wrap') as HTMLElement;
+  private placePhotoImg = document.getElementById('place-photo-img') as HTMLImageElement;
+  private placePhotoCaption = document.getElementById('place-photo-caption') as HTMLElement;
+  private placePhotoCredit = document.getElementById('place-photo-credit') as HTMLElement;
+  private placePhotoMissing = document.getElementById('place-photo-missing') as HTMLElement;
+  private placeMissingHint = document.getElementById('place-missing-hint') as HTMLElement;
+  private placeGallery = document.getElementById('place-gallery') as HTMLElement;
+  private placeSubtitle = document.getElementById('place-subtitle') as HTMLElement;
+  private placeAddress = document.getElementById('place-address') as HTMLElement;
+  private placeHoursRow = document.getElementById('place-hours-row') as HTMLElement;
+  private placeHours = document.getElementById('place-hours') as HTMLElement;
+  private placeDescription = document.getElementById('place-description') as HTMLElement;
+  private placeFacts = document.getElementById('place-facts') as HTMLElement;
+  private placeRelatedWrap = document.getElementById('place-related-wrap') as HTMLElement;
+  private placeRelated = document.getElementById('place-related') as HTMLElement;
+  private placeEnterBtn = document.getElementById('place-enter-btn') as HTMLButtonElement;
+  private activePlaceInfo: PlaceInfoEntry | null = null;
+
+  private elevatorDialog = document.getElementById('elevator-dialog') as HTMLDialogElement;
+  private elevatorLed = document.getElementById('elev-led') as HTMLElement;
+  private elevatorStatus = document.getElementById('elev-status') as HTMLElement;
+  private elevatorDoorLeft = document.getElementById('elev-door-left') as HTMLElement;
+  private elevatorDoorRight = document.getElementById('elev-door-right') as HTMLElement;
+  private elevatorDing = document.getElementById('elev-ding') as HTMLElement;
+  private elevatorButtons = document.getElementById('elev-buttons') as HTMLElement;
+  private elevatorExitBtn = document.getElementById('elev-exit-btn') as HTMLButtonElement;
+
+  private qrDialog = document.getElementById('qr-dialog') as HTMLDialogElement;
+  private qrUnlockBtn = document.getElementById('qr-unlock-btn') as HTMLButtonElement;
+
+  private poolDialog = document.getElementById('pool-dialog') as HTMLDialogElement;
+  private poolTitle = document.getElementById('pool-title') as HTMLElement;
+  private poolCanvas = document.getElementById('pool-canvas') as HTMLCanvasElement;
+  private poolTurnBadge = document.getElementById('pool-turn-badge') as HTMLElement;
+  private poolPlayerGroup = document.getElementById('pool-player-group') as HTMLElement;
+  private poolBotGroup = document.getElementById('pool-bot-group') as HTMLElement;
+  private poolPlayerBalls = document.getElementById('pool-player-balls') as HTMLElement;
+  private poolBotBalls = document.getElementById('pool-bot-balls') as HTMLElement;
+  private poolStatus = document.getElementById('pool-status') as HTMLElement;
+  private poolPowerSlider = document.getElementById('pool-power-slider') as HTMLInputElement;
+  private poolPowerLabel = document.getElementById('pool-power-label') as HTMLElement;
+  private poolShootBtn = document.getElementById('pool-shoot-btn') as HTMLButtonElement;
+  private poolReplayBtn = document.getElementById('pool-replay-btn') as HTMLButtonElement;
+  private poolGame: PoolGameController | null = null;
+
+  private activeCabinId: string | null = null;
+  private toastTimer: number | null = null;
+  private lastSnapshot: GameSnapshot | null = null;
+  private directoryEntries: DirectoryEntry[] = [];
+
+  // Active RPG dialogue state
+  private activeNpc: NpcDef | null = null;
+  private activeChoices: DialogueChoice[] = [];
+
+  // HUSTMap interactive zoom/pan state
+  private mapZoom = 1;
+  private mapPanX = 0;
+  private mapPanY = 0;
+  private mapDragging = false;
+  private mapMovedDist = 0;
+  private dragLastX = 0;
+  private dragLastY = 0;
+  private selectedMapBuilding: BuildingFeature | null = null;
+
+  public attachScene(scene: HustWorldScene): void {
+    this.scene = scene;
+    this.buildDirectory();
+    this.bindEvents();
+  }
+
+  private buildDirectory(): void {
+    const entries: DirectoryEntry[] = [];
+    for (const b of this.scene.mapData.buildings) {
+      if (b.enterableId && b.entrance) {
+        const def = getBuildingInterior(b.enterableId);
+        const isFlagship = FLAGSHIP_NAMES.some((kw) => b.name.includes(kw));
+        entries.push({
+          name: b.name,
+          subtitle: `${def.maxFloor} tầng • ${def.hasElevators ? 'Thang máy + Thang bộ' : 'Thang bộ'}`,
+          x: b.entrance[0],
+          y: b.entrance[1],
+          category: 'Có thể vào bên trong',
+          priority: isFlagship ? 0 : 1,
+        });
+      }
+    }
+    for (const lm of this.scene.mapData.landmarks) {
+      entries.push({
+        name: lm.name,
+        subtitle: lm.description,
+        x: lm.x,
+        y: lm.y,
+        category: 'Địa danh thực tế',
+        priority: 0,
+      });
+    }
+    entries.sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name, 'vi'));
+    this.directoryEntries = entries;
+    this.renderDirectoryList('');
+  }
+
+  private renderDirectoryList(query: string): void {
+    const q = normalizeSearch(query.trim());
+    const filtered = q
+      ? this.directoryEntries.filter(
+          (item) => normalizeSearch(item.name).includes(q) || normalizeSearch(item.subtitle).includes(q),
+        )
+      : this.directoryEntries;
+
+    this.dirCountEl.textContent = String(filtered.length);
+    this.directoryList.innerHTML = '';
+
+    for (const item of filtered) {
+      const card = document.createElement('div');
+      card.className = 'dir-item';
+
+      const info = document.createElement('div');
+      info.className = 'dir-info';
+      const title = document.createElement('strong');
+      title.textContent = item.name;
+      const sub = document.createElement('small');
+      sub.textContent = item.subtitle;
+      info.append(title, sub);
+
+      const actions = document.createElement('div');
+      actions.className = 'dir-actions';
+
+      const gpsBtn = document.createElement('button');
+      gpsBtn.type = 'button';
+      gpsBtn.className = 'btn-secondary';
+      gpsBtn.textContent = 'Đặt GPS';
+      gpsBtn.addEventListener('click', () => {
+        this.scene.setGpsTarget({ name: item.name, x: item.x, y: item.y });
+        this.mapDialog.close('gps');
+        this.showToast(`Đã ghim GPS tới ${item.name}.`, 'info');
+      });
+
+      const goBtn = document.createElement('button');
+      goBtn.type = 'button';
+      goBtn.className = 'btn-primary';
+      goBtn.textContent = 'Đi nhanh';
+      goBtn.addEventListener('click', () => {
+        this.scene.fastTravelTo(item.x, item.y, item.name);
+        this.mapDialog.close('travel');
+      });
+
+      actions.append(gpsBtn, goBtn);
+      card.append(info, actions);
+      this.directoryList.append(card);
+    }
+  }
+
+  private bindEvents(): void {
+    document.getElementById('minimap-box')?.addEventListener('click', () => this.openFullMap());
+    document.getElementById('btn-open-map')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.openFullMap();
+    });
+    document.getElementById('minimap-zoom-in')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.scene.zoomMinimapBy(1.25);
+    });
+    document.getElementById('minimap-zoom-out')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.scene.zoomMinimapBy(1 / 1.25);
+    });
+    this.minimapCanvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.scene.zoomMinimapBy(e.deltaY < 0 ? 1.18 : 1 / 1.18);
+      },
+      { passive: false }
+    );
+
+    this.dirSearchInput.addEventListener('input', () => {
+      this.renderDirectoryList(this.dirSearchInput.value);
+    });
+
+    // HUSTMap Zoom / Pan / Click controls
+    this.mapZoomInBtn.addEventListener('click', () => this.zoomMapBy(1.35));
+    this.mapZoomOutBtn.addEventListener('click', () => this.zoomMapBy(1 / 1.35));
+    this.mapZoomResetBtn.addEventListener('click', () => this.resetMapView());
+
+    this.fullMapCanvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const rect = this.fullMapCanvas.getBoundingClientRect();
+        const cx = ((e.clientX - rect.left) / rect.width) * this.fullMapCanvas.width;
+        const cy = ((e.clientY - rect.top) / rect.height) * this.fullMapCanvas.height;
+        const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+        this.zoomMapBy(factor, cx, cy);
+      },
+      { passive: false },
+    );
+
+    this.fullMapCanvas.addEventListener('pointerdown', (e) => {
+      this.mapDragging = true;
+      this.mapMovedDist = 0;
+      this.dragLastX = e.clientX;
+      this.dragLastY = e.clientY;
+      this.fullMapCanvas.setPointerCapture(e.pointerId);
+    });
+
+    this.fullMapCanvas.addEventListener('pointermove', (e) => {
+      if (!this.mapDragging) return;
+      const rect = this.fullMapCanvas.getBoundingClientRect();
+      const scaleX = this.fullMapCanvas.width / rect.width;
+      const scaleY = this.fullMapCanvas.height / rect.height;
+      const dx = (e.clientX - this.dragLastX) * scaleX;
+      const dy = (e.clientY - this.dragLastY) * scaleY;
+      this.mapMovedDist += Math.hypot(dx, dy);
+      this.mapPanX += dx;
+      this.mapPanY += dy;
+      this.dragLastX = e.clientX;
+      this.dragLastY = e.clientY;
+      this.renderFullMapCanvas();
+    });
+
+    this.fullMapCanvas.addEventListener('pointerup', (e) => {
+      if (!this.mapDragging) return;
+      this.mapDragging = false;
+      if (this.mapMovedDist < 6) {
+        const rect = this.fullMapCanvas.getBoundingClientRect();
+        const cx = ((e.clientX - rect.left) / rect.width) * this.fullMapCanvas.width;
+        const cy = ((e.clientY - rect.top) / rect.height) * this.fullMapCanvas.height;
+        this.handleMapClick(cx, cy);
+      }
+    });
+
+    this.mapSelectedGpsBtn.addEventListener('click', () => {
+      const b = this.selectedMapBuilding;
+      if (!b) return;
+      const targetX = b.entrance?.[0] ?? b.center[0];
+      const targetY = b.entrance?.[1] ?? b.center[1];
+      this.scene.setGpsTarget({ name: b.name, x: targetX, y: targetY });
+      this.mapDialog.close('gps');
+      this.showToast(`Đã ghim GPS tới ${b.name}.`, 'info');
+    });
+
+    this.mapSelectedGoBtn.addEventListener('click', () => {
+      const b = this.selectedMapBuilding;
+      if (!b) return;
+      const targetX = b.entrance?.[0] ?? b.center[0];
+      const targetY = b.entrance?.[1] ?? b.center[1];
+      this.scene.fastTravelTo(targetX, targetY, b.name);
+      this.mapDialog.close('travel');
+    });
+
+    this.mapSelectedInfoBtn.addEventListener('click', () => {
+      const b = this.selectedMapBuilding;
+      if (!b) return;
+      this.mapDialog.close('info');
+      this.openPlaceInfo(getPlaceInfoForBuilding(b));
+    });
+
+    this.locationBanner.addEventListener('click', () => {
+      this.scene.openActivePlaceInfo();
+    });
+
+    this.placeEnterBtn.addEventListener('click', () => {
+      const info = this.activePlaceInfo;
+      if (!info?.enterableBuildingId) return;
+      this.placeInfoDialog.close('enter');
+      this.scene.enterBuildingFromUi(info.enterableBuildingId, info.entranceId);
+    });
+
+    // Dialogue controls
+    this.dlgCloseBtn.addEventListener('click', () => this.closeDialogue());
+
+    window.addEventListener('keydown', (e) => {
+      if (!this.activeNpc || this.dialoguePanel.hidden) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.closeDialogue();
+        return;
+      }
+      const idx = ['1', '2', '3', '4'].indexOf(e.key);
+      if (idx >= 0 && this.activeChoices[idx]) {
+        e.preventDefault();
+        this.pickDialogueChoice(this.activeChoices[idx]);
+      }
+    });
+
+    // Time presets for testing Rush Hour elevators & KTX B9 Night stealth
+    document.querySelectorAll<HTMLButtonElement>('[data-time-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [h, m] = (btn.dataset.timePreset ?? '08:15').split(':').map(Number);
+        this.scene.setGameTimePreset(h, m);
+        this.showToast(`Đã chuyển giờ game sang ${btn.dataset.timePreset}`, 'info');
+      });
+    });
+
+    this.elevatorExitBtn.addEventListener('click', () => {
+      if (this.activeCabinId) {
+        this.scene.stepOutOfElevator(this.activeCabinId);
+        this.activeCabinId = null;
+      }
+      this.elevatorDialog.close('exit');
+    });
+
+    this.qrUnlockBtn.addEventListener('click', () => {
+      this.scene.unlockTqbQrGate();
+      this.qrDialog.close('unlocked');
+    });
+
+    // Ensure returnValue reset and light-dismiss fallback for browsers without closedby="any"
+    for (const dlg of [this.mapDialog, this.elevatorDialog, this.qrDialog, this.placeInfoDialog, this.poolDialog]) {
+      dlg.addEventListener('close', () => {
+        if (dlg === this.elevatorDialog && this.activeCabinId) {
+          this.scene.stepOutOfElevator(this.activeCabinId);
+          this.activeCabinId = null;
+        }
+        if (dlg === this.poolDialog && this.poolGame) {
+          this.poolGame.destroy();
+          this.poolGame = null;
+        }
+        dlg.returnValue = '';
+      });
+    }
+
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = (e: PointerEvent, dialog: HTMLDialogElement) => {
+        const r = dialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      for (const dialog of [this.mapDialog, this.qrDialog, this.placeInfoDialog, this.poolDialog]) {
+        let pressedOutside = false;
+        dialog.addEventListener('pointerdown', (e) => {
+          pressedOutside = outside(e, dialog);
+        });
+        dialog.addEventListener('pointerup', (e) => {
+          if (pressedOutside && outside(e, dialog)) dialog.close();
+        });
+      }
+    }
+  }
+
+  public getMinimapCanvas(): HTMLCanvasElement | null {
+    return this.minimapCanvas;
+  }
+
+  public openDialogue(npc: NpcDef): void {
+    this.activeNpc = npc;
+    this.dlgNpcName.textContent = npc.name;
+    this.dlgNpcRole.textContent = npc.role;
+    this.renderDialogueNode(npc.startNodeId);
+    this.dialoguePanel.hidden = false;
+  }
+
+  private renderDialogueNode(nodeId: string): void {
+    if (!this.activeNpc) return;
+    const node = this.activeNpc.nodes[nodeId];
+    if (!node) {
+      this.closeDialogue();
+      return;
+    }
+
+    this.dlgText.textContent = node.text;
+    this.dlgChoicesEl.innerHTML = '';
+    this.activeChoices = node.choices;
+
+    node.choices.forEach((choice, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dlg-choice-btn';
+
+      const keyTag = document.createElement('span');
+      keyTag.className = 'dlg-key-tag';
+      keyTag.textContent = String(idx + 1);
+
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = choice.label;
+
+      btn.append(keyTag, labelSpan);
+      btn.addEventListener('click', () => this.pickDialogueChoice(choice));
+      this.dlgChoicesEl.append(btn);
+    });
+  }
+
+  private pickDialogueChoice(choice: DialogueChoice): void {
+    this.scene.applyDialogueChoice(choice);
+    if (choice.nextId && this.activeNpc?.nodes[choice.nextId]) {
+      this.renderDialogueNode(choice.nextId);
+    } else {
+      this.closeDialogue();
+    }
+  }
+
+  private closeDialogue(): void {
+    if (!this.activeNpc && this.dialoguePanel.hidden) return;
+    this.activeNpc = null;
+    this.activeChoices = [];
+    this.dialoguePanel.hidden = true;
+    this.scene.endDialogue();
+  }
+
+  public updateSnapshot(snap: GameSnapshot): void {
+    this.lastSnapshot = snap;
+
+    const h = Math.floor(snap.gameMinutes / 60) % 24;
+    const m = Math.floor(snap.gameMinutes % 60);
+    const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    const period = h >= 23 || h < 5 ? 'Đêm khuya' : h >= 18 ? 'Buổi tối' : h >= 12 ? 'Buổi chiều' : 'Buổi sáng';
+    this.clockText.textContent = `${timeStr} • ${period}`;
+    this.rushBadge.hidden = !snap.isRushHour;
+
+    this.moneyText.textContent = `${snap.money.toLocaleString('vi-VN')}đ`;
+    const pct = Math.round((snap.stamina / snap.maxStamina) * 100);
+    this.staminaBar.style.width = `${pct}%`;
+    this.staminaBar.style.backgroundColor = pct < 25 ? '#ef4444' : pct < 55 ? '#f59e0b' : '#22c55e';
+    this.staminaText.textContent = `${Math.round(snap.stamina)}/${snap.maxStamina}`;
+
+    this.starsText.textContent = snap.alertStars > 0 ? '★'.repeat(snap.alertStars) : 'An toàn';
+    this.starsText.className = snap.alertStars > 0 ? 'hud-stars-warn' : 'hud-stars-ok';
+
+    this.knowledgeText.textContent = String(snap.knowledge);
+    this.drlText.textContent = String(snap.drl);
+
+    this.minimapLabel.textContent =
+      snap.mode === 'interior' ? `${snap.buildingName} • T${snap.floor}` : 'HUSTMap [M]';
+
+    this.locationBanner.textContent =
+      snap.mode === 'interior'
+        ? `${snap.buildingName} — ${snap.floorTitle}${snap.skybridgeTag ? ` • ${snap.skybridgeTag}` : ''}`
+        : snap.zoneName;
+
+    // Right-edge vertical floor stack when inside a building
+    if (snap.mode === 'interior') {
+      this.floorPanel.hidden = false;
+      this.floorPanelTitle.textContent = `${snap.buildingName} (${snap.maxFloor}F)`;
+      this.renderFloorStack(snap);
+    } else {
+      this.floorPanel.hidden = true;
+    }
+
+    // Live elevator modal refresh
+    if (this.elevatorDialog.open && this.activeCabinId) {
+      const cabin = this.scene.getElevatorCabin(this.activeCabinId);
+      if (cabin) this.renderElevatorModal(cabin);
+    }
+  }
+
+  private renderFloorStack(snap: GameSnapshot): void {
+    this.floorStackList.innerHTML = '';
+    for (let f = snap.maxFloor; f >= 1; f--) {
+      const row = document.createElement('div');
+      row.className = `floor-row${f === snap.floor ? ' is-current' : ''}`;
+
+      const num = document.createElement('span');
+      num.className = 'floor-num';
+      num.textContent = `T${f}`;
+
+      const tag = document.createElement('span');
+      tag.className = 'floor-tag';
+      const tags: string[] = [];
+      if (f === 1) tags.push('Cổng ra');
+      if (snap.buildingId === 'd3_d5' && f >= 2) tags.push('↔ D3-5');
+      if (snap.buildingId === 'b9' && f === 3) tags.push('P.B9-302');
+      for (const c of snap.elevators) {
+        if (Math.round(c.currentFloor) === f) {
+          tags.push(`🛗${c.label.includes('B') || c.label.includes('-2') ? '2' : '1'}`);
+        }
+      }
+      tag.textContent = tags.join(' ');
+
+      row.append(num, tag);
+      this.floorStackList.append(row);
+    }
+  }
+
+  public setPrompt(prompt: string | null): void {
+    if (!prompt) {
+      this.promptBar.hidden = true;
+      return;
+    }
+    this.promptBar.hidden = false;
+    this.promptBar.textContent = prompt;
+  }
+
+  public showToast(msg: string, tone: 'info' | 'warn' | 'success' = 'info'): void {
+    this.toastEl.textContent = msg;
+    this.toastEl.dataset.tone = tone;
+    this.toastEl.hidden = false;
+    if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      this.toastEl.hidden = true;
+    }, 5200);
+  }
+
+  public openElevatorModal(cabin: ElevatorCabinState): void {
+    this.activeCabinId = cabin.cabinId;
+    this.elevatorButtons.innerHTML = '';
+
+    for (let f = cabin.maxFloor; f >= cabin.minFloor; f--) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'elev-floor-btn';
+      btn.dataset.floor = String(f);
+      btn.textContent = `Tầng ${f}`;
+      btn.addEventListener('click', () => {
+        if (!this.activeCabinId) return;
+        this.scene.selectElevatorDestination(this.activeCabinId, f);
+      });
+      this.elevatorButtons.append(btn);
+    }
+
+    this.renderElevatorModal(cabin);
+    if (!this.elevatorDialog.open) this.elevatorDialog.showModal();
+  }
+
+  private renderElevatorModal(cabin: ElevatorCabinState): void {
+    const cur = Math.round(cabin.currentFloor);
+    const arrow = cabin.direction > 0 ? '▲' : cabin.direction < 0 ? '▼' : '●';
+    this.elevatorLed.textContent = `${String(cur).padStart(2, '0')} ${arrow}`;
+
+    const stateLabels: Record<string, string> = {
+      idle: 'Đang chờ lệnh chọn tầng',
+      moving: `Đang di chuyển tới Tầng ${cabin.targetFloor ?? cur}...`,
+      doors_opening: 'Đang mở cửa...',
+      doors_open: 'Cửa đang mở — có thể bước ra!',
+      doors_closing: 'Đang đóng cửa...',
+    };
+    this.elevatorStatus.textContent = stateLabels[cabin.state] ?? '';
+
+    const canExit = cabin.state === 'doors_open' || cabin.state === 'doors_opening' || cabin.state === 'idle';
+    this.elevatorExitBtn.disabled = !canExit;
+    this.elevatorExitBtn.textContent = canExit ? `Bước ra tại Tầng ${cur}` : `Đợi tới Tầng ${cabin.targetFloor ?? cur}...`;
+
+    const shiftPct = Math.round(cabin.doorProgress * 92);
+    this.elevatorDoorLeft.style.transform = `translateX(-${shiftPct}%)`;
+    this.elevatorDoorRight.style.transform = `translateX(${shiftPct}%)`;
+    this.elevatorDing.hidden = !(cabin.state === 'doors_open' || (cabin.state === 'doors_opening' && cabin.doorProgress > 0.7));
+
+    this.elevatorButtons.querySelectorAll<HTMLButtonElement>('.elev-floor-btn').forEach((btn) => {
+      const f = Number(btn.dataset.floor);
+      btn.classList.toggle('is-here', f === cur);
+      btn.classList.toggle('is-queued', cabin.queue.includes(f) || cabin.targetFloor === f);
+    });
+  }
+
+  public openQrGateModal(): void {
+    if (!this.qrDialog.open) this.qrDialog.showModal();
+  }
+
+  public openPoolModal(config: PoolMatchConfig): void {
+    if (this.poolGame) {
+      this.poolGame.destroy();
+      this.poolGame = null;
+    }
+    this.poolTitle.textContent = `${config.tableLabel} — Đối đầu ${config.opponentName}${config.isStakesFloor ? ' (Kèo Tầng 2)' : ' (Giao hữu)'}`;
+    this.poolGame = new PoolGameController(
+      this.poolCanvas,
+      config,
+      {
+        turnBadge: this.poolTurnBadge,
+        playerGroupBadge: this.poolPlayerGroup,
+        botGroupBadge: this.poolBotGroup,
+        playerBallsList: this.poolPlayerBalls,
+        botBallsList: this.poolBotBalls,
+        statusEl: this.poolStatus,
+        powerSlider: this.poolPowerSlider,
+        powerLabel: this.poolPowerLabel,
+        shootBtn: this.poolShootBtn,
+        replayBtn: this.poolReplayBtn,
+      },
+      (outcome) => this.scene.finishPoolMatch(outcome, config.isStakesFloor)
+    );
+    if (!this.poolDialog.open) this.poolDialog.showModal();
+  }
+
+  public openPlaceInfo(info: PlaceInfoEntry): void {
+    this.activePlaceInfo = info;
+    this.placeCategoryBadge.textContent = info.category;
+    this.placeInfoTitle.textContent = info.title;
+    this.placeSubtitle.textContent = info.subtitle;
+    this.placeAddress.textContent = info.address;
+    if (info.hours) {
+      this.placeHoursRow.hidden = false;
+      this.placeHours.textContent = info.hours;
+    } else {
+      this.placeHoursRow.hidden = true;
+    }
+    this.placeDescription.textContent = info.description;
+
+    this.placeFacts.innerHTML = '';
+    for (const fact of info.facts) {
+      const li = document.createElement('li');
+      li.textContent = fact;
+      this.placeFacts.append(li);
+    }
+
+    this.placeRelated.innerHTML = '';
+    if (info.relatedPlaces && info.relatedPlaces.length > 0) {
+      this.placeRelatedWrap.hidden = false;
+      for (const rel of info.relatedPlaces) {
+        const chip = document.createElement('span');
+        chip.className = 'place-chip';
+        chip.textContent = rel;
+        this.placeRelated.append(chip);
+      }
+    } else {
+      this.placeRelatedWrap.hidden = true;
+    }
+
+    const photos = info.gallery && info.gallery.length > 0
+      ? info.gallery
+      : info.photoUrl
+        ? [{ url: info.photoUrl, caption: info.subtitle }]
+        : [];
+
+    if (photos.length > 0) {
+      this.placePhotoWrap.hidden = false;
+      this.placePhotoMissing.hidden = true;
+      this.placePhotoImg.src = photos[0].url;
+      this.placePhotoImg.alt = info.title;
+      this.placePhotoCaption.textContent = photos[0].caption;
+      this.placePhotoCredit.textContent = info.photoCredit ? `Nguồn ảnh: ${info.photoCredit}` : '';
+
+      this.placeGallery.innerHTML = '';
+      if (photos.length > 1) {
+        this.placeGallery.hidden = false;
+        photos.forEach((p, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `place-thumb-btn${idx === 0 ? ' is-active' : ''}`;
+          const img = document.createElement('img');
+          img.src = p.url;
+          img.alt = p.caption;
+          btn.append(img);
+          btn.addEventListener('click', () => {
+            this.placePhotoImg.src = p.url;
+            this.placePhotoCaption.textContent = p.caption;
+            this.placeGallery.querySelectorAll('.place-thumb-btn').forEach((el, j) => {
+              el.classList.toggle('is-active', j === idx);
+            });
+          });
+          this.placeGallery.append(btn);
+        });
+      } else {
+        this.placeGallery.hidden = true;
+      }
+    } else {
+      this.placePhotoWrap.hidden = true;
+      this.placeGallery.hidden = true;
+      this.placePhotoMissing.hidden = false;
+      this.placeMissingHint.textContent =
+        info.missingPhotoHint ?? 'Chưa có ảnh thực tế cho địa điểm này. Bạn có thể chụp ngoài đời để bổ sung!';
+    }
+
+    this.placeEnterBtn.hidden = !(
+      info.enterableBuildingId && this.lastSnapshot?.mode !== 'interior'
+    );
+
+    if (!this.placeInfoDialog.open) this.placeInfoDialog.showModal();
+  }
+
+  public openFullMap(): void {
+    if (!this.mapDialog.open) {
+      this.mapDialog.showModal();
+    }
+    this.renderFullMapCanvas();
+  }
+
+  private getMapTransform(): { baseScale: number; ox: number; oy: number; totalScale: number } {
+    const cw = this.fullMapCanvas.width;
+    const ch = this.fullMapCanvas.height;
+    const data = this.scene.mapData;
+    const baseScale = Math.min((cw - 24) / data.meta.width, (ch - 24) / data.meta.height);
+    const totalScale = baseScale * this.mapZoom;
+    const ox = (cw - data.meta.width * totalScale) / 2 + this.mapPanX;
+    const oy = (ch - data.meta.height * totalScale) / 2 + this.mapPanY;
+    return { baseScale, ox, oy, totalScale };
+  }
+
+  private zoomMapBy(factor: number, anchorX?: number, anchorY?: number): void {
+    const cw = this.fullMapCanvas.width;
+    const ch = this.fullMapCanvas.height;
+    const ax = anchorX ?? cw / 2;
+    const ay = anchorY ?? ch / 2;
+
+    const before = this.getMapTransform();
+    const worldX = (ax - before.ox) / before.totalScale;
+    const worldY = (ay - before.oy) / before.totalScale;
+
+    this.mapZoom = Math.min(5.5, Math.max(0.8, this.mapZoom * factor));
+    const after = this.getMapTransform();
+
+    // Adjust pan so the world coordinate under anchor stays fixed
+    const newOx = ax - worldX * after.totalScale;
+    const newOy = ay - worldY * after.totalScale;
+    const centeredOx = (cw - this.scene.mapData.meta.width * after.totalScale) / 2;
+    const centeredOy = (ch - this.scene.mapData.meta.height * after.totalScale) / 2;
+    this.mapPanX = newOx - centeredOx;
+    this.mapPanY = newOy - centeredOy;
+
+    this.mapZoomLabel.textContent = `${Math.round(this.mapZoom * 100)}%`;
+    this.renderFullMapCanvas();
+  }
+
+  private resetMapView(): void {
+    this.mapZoom = 1;
+    this.mapPanX = 0;
+    this.mapPanY = 0;
+    this.mapZoomLabel.textContent = '100%';
+    this.renderFullMapCanvas();
+  }
+
+  private handleMapClick(canvasX: number, canvasY: number): void {
+    const { ox, oy, totalScale } = this.getMapTransform();
+    const wx = (canvasX - ox) / totalScale;
+    const wy = (canvasY - oy) / totalScale;
+
+    let best: BuildingFeature | null = null;
+    let bestDist = 260 / Math.max(1, this.mapZoom);
+    for (const b of this.scene.mapData.buildings) {
+      const [minX, minY, maxX, maxY] = b.bounds;
+      if (wx >= minX - 24 && wx <= maxX + 24 && wy >= minY - 24 && wy <= maxY + 24) {
+        best = b;
+        break;
+      }
+      const d = Math.hypot(wx - b.center[0], wy - b.center[1]);
+      if (d < bestDist) {
+        bestDist = d;
+        best = b;
+      }
+    }
+
+    if (best) {
+      this.selectedMapBuilding = best;
+      this.mapSelectedName.textContent = best.name;
+      if (best.enterableId) {
+        const def = getBuildingInterior(best.enterableId);
+        this.mapSelectedSub.textContent = `${def.maxFloor} tầng • ${def.hasElevators ? 'Thang máy + Thang bộ' : 'Thang bộ'} • Có NPC bên trong`;
+      } else {
+        this.mapSelectedSub.textContent = `${best.levels} tầng • Khuôn viên thực tế HUST`;
+      }
+      this.mapSelectedBar.hidden = false;
+      this.renderFullMapCanvas();
+    }
+  }
+
+  private renderFullMapCanvas(): void {
+    const ctx = this.fullMapCanvas.getContext('2d');
+    if (!ctx) return;
+    const cw = this.fullMapCanvas.width;
+    const ch = this.fullMapCanvas.height;
+    const data = this.scene.mapData;
+
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, cw, ch);
+
+    const { ox, oy, totalScale } = this.getMapTransform();
+    this.mapZoomLabel.textContent = `${Math.round(this.mapZoom * 100)}%`;
+
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(totalScale, totalScale);
+
+    // Campus green core & park highlight
+    ctx.fillStyle = '#1b3526';
+    ctx.fillRect(1080, 350, 2580, 3110);
+    for (const l of data.leisures) {
+      ctx.fillStyle = l.kind === 'stadium' ? '#2d6a4f' : '#1f442c';
+      ctx.beginPath();
+      l.polygon.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Waters (Hồ Tiền)
+    ctx.fillStyle = '#38bdf8';
+    for (const w of data.waters) {
+      ctx.beginPath();
+      w.polygon.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Roads
+    for (const r of data.roads) {
+      if (r.highway === 'footway' || r.highway === 'path') continue;
+      ctx.strokeStyle = r.highway === 'primary' ? '#94a3b8' : r.highway === 'secondary' ? '#64748b' : '#475569';
+      ctx.lineWidth = r.highway === 'primary' ? 118 : r.highway === 'secondary' ? 88 : 44;
+      ctx.beginPath();
+      r.points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.stroke();
+    }
+
+    // Buildings
+    for (const b of data.buildings) {
+      const isSelected = this.selectedMapBuilding?.id === b.id;
+      const isFlagship = ['tqb', 'd3_d5', 'c7', 'b9', 'c1', 'phu_ky'].includes(b.enterableId ?? '');
+      ctx.fillStyle = isSelected
+        ? '#fef08a'
+        : isFlagship
+          ? '#f59e0b'
+          : b.category === 'hospital'
+            ? '#60a5fa'
+            : b.category === 'academic' || b.category === 'library'
+              ? '#eab308'
+              : '#cbd5e1';
+      ctx.beginPath();
+      b.polygon.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      ctx.fill();
+      if (isSelected) {
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 22 / this.mapZoom;
+        ctx.stroke();
+      }
+    }
+
+    // Crisp Vietnamese labels scaled against current mapZoom
+    const fontPx = Math.round(92 / Math.pow(this.mapZoom, 0.72));
+    ctx.font = `700 ${fontPx}px "Be Vietnam Pro", "Segoe UI", sans-serif`;
+    ctx.textAlign = 'center';
+    for (const b of data.buildings) {
+      if (!b.enterableId) continue;
+      const isMajor = FLAGSHIP_NAMES.some((kw) => b.name.includes(kw));
+      if (!isMajor && this.mapZoom < 1.8) continue;
+      const short = b.name.split('(')[0].trim();
+      ctx.fillStyle = '#020617';
+      ctx.fillText(short, b.center[0] + 5, b.center[1] - 16);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText(short, b.center[0], b.center[1] - 20);
+    }
+
+    // Player marker
+    if (this.lastSnapshot) {
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(this.lastSnapshot.playerX, this.lastSnapshot.playerY, 90 / Math.sqrt(this.mapZoom), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 26 / Math.sqrt(this.mapZoom);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+}

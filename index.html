@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HUST Sandbox 2D — Bản đồ Trường ĐH Bách khoa Hà Nội</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="game-root"></div>
+
+    <!-- Top-Left: GTA Minimap (Zoom ONLY in Minimap / HUSTMap!) -->
+    <aside class="hud-panel minimap-wrap" id="minimap-box" title="Cuộn chuột hoặc bấm +/− để zoom bản đồ nhỏ • Bấm [M] mở HUSTMap lớn">
+      <div class="minimap-head">
+        <span id="minimap-label">HUSTMap [M]</span>
+        <div class="minimap-head-actions">
+          <button type="button" id="minimap-zoom-out" class="mini-zoom-btn" title="Thu nhỏ Minimap (−)">−</button>
+          <button type="button" id="minimap-zoom-in" class="mini-zoom-btn" title="Phóng to Minimap (+)">+</button>
+          <button type="button" id="btn-open-map" class="mini-btn">Mở rộng</button>
+        </div>
+      </div>
+      <canvas id="minimap-canvas" width="232" height="170"></canvas>
+    </aside>
+
+    <!-- Top-Center: Active Zone / Floor Banner -->
+    <div class="location-banner" id="location-banner">
+      Cổng Parabol — Khuôn viên ĐH Bách khoa Hà Nội
+    </div>
+
+    <!-- Top-Right: Money, Stamina, Clock & Time Presets -->
+    <aside class="hud-panel status-wrap">
+      <div class="status-row">
+        <span class="label">Giờ game</span>
+        <strong id="hud-clock">08:15 • Buổi sáng</strong>
+        <span id="hud-rush" class="rush-badge" hidden>Giờ cao điểm</span>
+      </div>
+      <div class="status-row">
+        <span class="label">Tiền</span>
+        <strong id="hud-money" class="money">1.500.000đ</strong>
+      </div>
+      <div class="status-row">
+        <span class="label">Thể lực</span>
+        <div class="stamina-track">
+          <div id="hud-stamina-bar" class="stamina-fill"></div>
+        </div>
+        <span id="hud-stamina-text" class="stamina-num">100/100</span>
+      </div>
+      <div class="status-row">
+        <span class="label">Kỷ luật</span>
+        <strong id="hud-stars" class="hud-stars-ok">An toàn</strong>
+      </div>
+      <div class="status-row status-split">
+        <span><span class="label">Kiến thức</span> <strong id="hud-knowledge" class="hud-know">12</strong></span>
+        <span><span class="label">ĐRL</span> <strong id="hud-drl" class="hud-drl">70</strong></span>
+      </div>
+      <div class="time-presets">
+        <button type="button" data-time-preset="07:05" title="Giờ cao điểm đi học">07:05 Cao điểm</button>
+        <button type="button" data-time-preset="11:35" title="Giờ cao điểm tan tầm">11:35 Trưa</button>
+        <button type="button" data-time-preset="23:15" title="Giờ đóng cổng KTX B9">23:15 Đêm B9</button>
+      </div>
+    </aside>
+
+    <!-- Right-Edge: Vertical Multi-Floor Stack Indicator -->
+    <aside class="hud-panel floor-panel" id="floor-panel" hidden>
+      <div class="floor-panel-title" id="floor-panel-title">Tòa nhà</div>
+      <div class="floor-stack-list" id="floor-stack-list"></div>
+      <div class="floor-help">
+        [E] Lên tầng / Thang máy<br />
+        [Q] Xuống tầng<br />
+        Ra ngoài từ Tầng 1
+      </div>
+    </aside>
+
+    <!-- Bottom Controls & Interaction Prompt -->
+    <div class="bottom-hud">
+      <section id="dialogue-panel" class="dialogue-panel" hidden aria-live="polite">
+        <div class="dlg-npc-head">
+          <div class="dlg-npc-meta">
+            <strong id="dlg-npc-name">NPC</strong>
+            <span id="dlg-npc-role">Vai trò</span>
+          </div>
+          <button type="button" id="dlg-close-btn" class="mini-btn" title="Kết thúc hội thoại [Esc]">Kết thúc [Esc]</button>
+        </div>
+        <p id="dlg-text" class="dlg-text"></p>
+        <div id="dlg-choices" class="dlg-choices"></div>
+      </section>
+      <div id="toast-box" class="toast-box" hidden></div>
+      <div id="prompt-bar" class="prompt-bar" hidden></div>
+      <div class="controls-bar">
+        <span><b>WASD</b> Đi bộ</span>
+        <span><b>Shift</b> Chạy vừa</span>
+        <span><b>E</b> Nói chuyện / <b>Giữ E</b> Vào nhà &amp; Thang máy</span>
+        <span><b>Giữ Q</b> Xuống tầng</span>
+        <span><b>C</b> Lách / Trèo rào đêm</span>
+        <span><b>I</b> Ảnh &amp; Thông tin</span>
+        <span><b>M</b> HUSTMap (Zoom trên bản đồ)</span>
+      </div>
+    </div>
+
+    <!-- Modal 1: Full HUSTMap & Directory -->
+    <dialog id="hustmap-dialog" closedby="any" aria-labelledby="hustmap-title">
+      <div class="dlg-header">
+        <h1 id="hustmap-title">HUSTMap — Bản đồ Khuôn viên &amp; Phố xá ĐH Bách khoa Hà Nội</h1>
+        <form method="dialog">
+          <button type="submit" class="btn-close" autofocus>Đóng [Esc]</button>
+        </form>
+      </div>
+      <div class="hustmap-body">
+        <div class="map-canvas-wrap">
+          <div class="map-toolbar">
+            <div class="map-zoom-controls">
+              <button type="button" id="map-zoom-out" class="map-zoom-btn" title="Thu nhỏ bản đồ (−)">−</button>
+              <span id="map-zoom-label" class="map-zoom-label">100%</span>
+              <button type="button" id="map-zoom-in" class="map-zoom-btn" title="Phóng to bản đồ (+)">+</button>
+              <button type="button" id="map-zoom-reset" class="map-zoom-btn reset">Vừa khung</button>
+            </div>
+            <span class="map-hint">Cuộn để Zoom • Kéo để xem khu vực • Bấm vào tòa nhà</span>
+          </div>
+          <canvas id="fullmap-canvas" width="640" height="480"></canvas>
+          <div id="map-selected-bar" class="map-selected-bar" hidden>
+            <div class="map-selected-info">
+              <strong id="map-selected-name">Tòa nhà</strong>
+              <small id="map-selected-sub">Chi tiết</small>
+            </div>
+            <div class="dir-actions">
+              <button type="button" id="map-selected-info-btn" class="btn-secondary">📷 Ảnh &amp; Info</button>
+              <button type="button" id="map-selected-gps" class="btn-secondary">Đặt GPS</button>
+              <button type="button" id="map-selected-go" class="btn-primary">Đi nhanh</button>
+            </div>
+          </div>
+        </div>
+        <div class="directory-wrap">
+          <input
+            id="dir-search"
+            class="dir-search"
+            type="search"
+            placeholder="Tìm tòa nhà (B1, TQB, B9, D3, Phú Kỳ, Highlands...)"
+            autocomplete="off"
+          />
+          <div class="dir-legend">
+            <span class="dot gold"></span> Có thể vào (<span id="dir-count">184</span>)
+            <span class="dot gray"></span> Khuôn viên HUST
+            <span class="dot blue"></span> BV Bạch Mai
+          </div>
+          <div id="directory-list" class="directory-list"></div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Modal 2: Live Elevator Control Panel -->
+    <dialog id="elevator-dialog" aria-labelledby="elev-title">
+      <div class="dlg-header">
+        <h1 id="elev-title">Bảng Điều Khiển Thang Máy</h1>
+        <form method="dialog">
+          <button type="submit" class="btn-close">Đóng</button>
+        </form>
+      </div>
+      <div class="elev-body">
+        <div class="elev-led-box">
+          <div id="elev-led" class="elev-led">01 ●</div>
+          <div id="elev-status" class="elev-status">Đang chờ lệnh chọn tầng</div>
+        </div>
+        <div class="elev-viewport" aria-hidden="true">
+          <div class="elev-cab-interior">
+            <div class="elev-cab-mirror"></div>
+          </div>
+          <div id="elev-door-left" class="elev-door left"></div>
+          <div id="elev-door-right" class="elev-door right"></div>
+          <div id="elev-ding" class="elev-ding" hidden>TING!</div>
+        </div>
+        <div id="elev-buttons" class="elev-grid"></div>
+        <div class="elev-footer">
+          <button type="button" id="elev-exit-btn" class="btn-primary">Bước ra khỏi thang máy</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Modal 3: eHUST QR Gate Scanner (TQB Floor 1) -->
+    <dialog id="qr-dialog" closedby="any" aria-labelledby="qr-title">
+      <div class="dlg-header">
+        <h1 id="qr-title">Cổng Kiểm Soát Thư viện Tạ Quang Bửu — App eHUST</h1>
+        <form method="dialog">
+          <button type="submit" class="btn-close">Đóng</button>
+        </form>
+      </div>
+      <div class="qr-body">
+        <p class="qr-guard-quote">
+          <b>Bác bảo vệ TQB:</b> "Chào cháu tân sinh viên! Vào thư viện nhớ bỏ mũ, nói khẽ và đưa mã QR trên app eHUST qua máy quét nhé."
+        </p>
+        <div class="ehust-card">
+          <div class="ehust-top">eHUST • THẺ SINH VIÊN ĐIỆN TỬ</div>
+          <div class="ehust-info">
+            <div><b>Ngành:</b> IT1 — Khoa học Máy tính</div>
+            <div><b>MSSV:</b> 2026xxxx • <b>Phòng KTX:</b> B9-302</div>
+          </div>
+          <div class="qr-box" aria-hidden="true">
+            <div class="qr-pattern">QR<br />eHUST</div>
+          </div>
+        </div>
+        <div class="qr-actions">
+          <button type="button" id="qr-unlock-btn" class="btn-primary" autofocus>
+            Chào bác bảo vệ &amp; Quét QR mở cổng
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Modal 4: Real-Life Photo & Building/Landmark Info Card -->
+    <dialog id="place-info-dialog" closedby="any" aria-labelledby="place-info-title">
+      <div class="dlg-header">
+        <div class="place-header-left">
+          <span id="place-category-badge" class="place-badge">Địa điểm HUST</span>
+          <h1 id="place-info-title">Thông tin Thực tế</h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="btn-close" autofocus>Đóng [Esc]</button>
+        </form>
+      </div>
+      <div class="place-info-body">
+        <div class="place-media-col">
+          <div id="place-photo-wrap" class="place-photo-wrap">
+            <img id="place-photo-img" src="" alt="Ảnh thực tế địa điểm Bách khoa Hà Nội" />
+            <div id="place-photo-caption" class="place-photo-caption"></div>
+            <div id="place-photo-credit" class="place-photo-credit"></div>
+          </div>
+          <div id="place-photo-missing" class="place-photo-missing" hidden>
+            <div class="missing-cam-icon" aria-hidden="true">📷</div>
+            <strong>Chưa có ảnh thực tế</strong>
+            <p id="place-missing-hint"></p>
+          </div>
+          <div id="place-gallery" class="place-gallery" hidden></div>
+        </div>
+        <div class="place-details-col">
+          <div id="place-subtitle" class="place-subtitle"></div>
+          <div class="place-meta-grid">
+            <div class="place-meta-item">
+              <span class="place-meta-label">📍 Vị trí</span>
+              <span id="place-address"></span>
+            </div>
+            <div id="place-hours-row" class="place-meta-item">
+              <span class="place-meta-label">🕒 Thời gian</span>
+              <span id="place-hours"></span>
+            </div>
+          </div>
+          <p id="place-description" class="place-description"></p>
+          <div class="place-facts-wrap">
+            <strong>Chi tiết &amp; Điểm liên quan</strong>
+            <ul id="place-facts" class="place-facts"></ul>
+          </div>
+          <div id="place-related-wrap" class="place-related-wrap" hidden>
+            <span class="place-meta-label">🔗 Gần đây:</span>
+            <div id="place-related" class="place-related-chips"></div>
+          </div>
+          <div class="place-actions-footer">
+            <button type="button" id="place-enter-btn" class="btn-primary" hidden>🚪 Bước vào tòa nhà</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Modal 5: 8-Ball Pool Minigame -->
+    <dialog id="pool-dialog" closedby="any" aria-labelledby="pool-title">
+      <div class="dlg-header">
+        <div class="place-header-left">
+          <span class="place-badge">🎱 8-Ball Pool</span>
+          <h1 id="pool-title">Billiards Phú Kỳ</h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="btn-close" autofocus>Rời bàn [Esc]</button>
+        </form>
+      </div>
+      <div class="pool-body">
+        <div class="pool-scoreboard">
+          <div class="pool-player-box">
+            <strong id="pool-player-group">Bạn: Chưa phân loại</strong>
+            <div id="pool-player-balls" class="pool-chip-row"></div>
+          </div>
+          <div id="pool-turn-badge" class="pool-turn-pill is-player">Lượt của Bạn</div>
+          <div class="pool-player-box right">
+            <strong id="pool-bot-group">Đối thủ: Chưa phân loại</strong>
+            <div id="pool-bot-balls" class="pool-chip-row"></div>
+          </div>
+        </div>
+
+        <canvas id="pool-canvas" width="760" height="400"></canvas>
+
+        <div id="pool-status" class="pool-status">
+          Di chuyển chuột để ngắm trên bàn, kéo ngược hoặc bấm "Đánh cơ!" để bắn.
+        </div>
+
+        <div class="pool-controls">
+          <label class="pool-power-wrap" for="pool-power-slider">
+            <span>Lực cơ:</span>
+            <input id="pool-power-slider" type="range" min="15" max="100" value="72" />
+            <strong id="pool-power-label">72%</strong>
+          </label>
+          <div class="pool-btn-row">
+            <button type="button" id="pool-replay-btn" class="btn-secondary" hidden>Chơi ván mới</button>
+            <button type="button" id="pool-shoot-btn" class="btn-primary">🎱 Đánh cơ!</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+# Dependencies & build output
+node_modules/
+dist/
+.vite/
+
+# Large scratch / raw source folders
+raw_assets/
+references/.inspection/
+
+# Environment & local secrets
+.env
+.env.*
+
+# Logs & OS junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

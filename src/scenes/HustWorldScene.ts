@@ -1,0 +1,2480 @@
+import Phaser from 'phaser';
+import { buildPixelArtAtlas } from '../art/PixelArtAtlas';
+import { OUTDOOR_NPCS } from '../data/dialogues';
+import rawMapData from '../data/hustMapData.json';
+import { getBuildingInterior } from '../data/interiors';
+import { getPlaceInfoForBuilding, getPlaceInfoForLandmark } from '../data/placeInfo';
+import { ElevatorSystem } from '../systems/ElevatorSystem';
+import { FloorNavigator } from '../systems/FloorNavigator';
+import type { PoolMatchConfig } from '../minigames/PoolGame';
+import {
+  BuildingFeature,
+  DecorationKind,
+  DialogueChoice,
+  DoorDef,
+  ElevatorCabinState,
+  ElevatorDoorDef,
+  EnterableBuildingId,
+  ExitDoorDef,
+  FloorLayout,
+  HustMapData,
+  InteractableProp,
+  NpcDef,
+  PlaceInfoEntry,
+  Point2D,
+  Rect,
+  StairwellDef,
+} from '../types/map';
+
+const MAP_DATA = rawMapData as HustMapData;
+const HOLD_DURATION = 0.36;
+const WALL_FACE_H = 38;
+const UI_FONT = "'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif";
+const TEXT_RES = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 2) : 2;
+
+interface NpcWalker {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  variant: number;
+  label?: string;
+  patrolAxis: 'x' | 'y';
+  patrolOrigin: Point2D;
+  patrolRange: number;
+  animTimer: number;
+  sprite?: Phaser.GameObjects.Image;
+}
+
+export interface HudCallbacks {
+  onStateChange: (snapshot: GameSnapshot) => void;
+  onPromptChange: (prompt: string | null) => void;
+  onToast: (message: string, tone?: 'info' | 'warn' | 'success') => void;
+  onOpenElevator: (cabin: ElevatorCabinState) => void;
+  onOpenQrGate: () => void;
+  onOpenFullMap: () => void;
+  onOpenDialogue: (npc: NpcDef) => void;
+  onOpenPlaceInfo: (info: PlaceInfoEntry) => void;
+  onOpenPoolGame: (config: PoolMatchConfig) => void;
+  getMinimapCanvas: () => HTMLCanvasElement | null;
+}
+
+export interface GameSnapshot {
+  mode: 'overworld' | 'interior';
+  buildingId: EnterableBuildingId | null;
+  buildingName: string;
+  zoneName: string;
+  floor: number;
+  maxFloor: number;
+  floorTitle: string;
+  floorSubtitle: string;
+  skybridgeTag?: string;
+  money: number;
+  stamina: number;
+  maxStamina: number;
+  knowledge: number;
+  drl: number;
+  gameMinutes: number;
+  isRushHour: boolean;
+  tqbQrUnlocked: boolean;
+  alertStars: number;
+  playerX: number;
+  playerY: number;
+  gpsTarget: { name: string; x: number; y: number } | null;
+  elevators: ElevatorCabinState[];
+}
+
+interface ActiveInteraction {
+  kind: 'enter_building' | 'door' | 'stair' | 'elevator' | 'exit' | 'prop' | 'landmark' | 'npc';
+  label: string;
+  prompt: string;
+  buildingId?: EnterableBuildingId;
+  entranceId?: string;
+  door?: DoorDef;
+  stair?: StairwellDef;
+  elevator?: ElevatorDoorDef;
+  exit?: ExitDoorDef;
+  prop?: InteractableProp;
+  npc?: NpcDef;
+  buildingFeature?: BuildingFeature;
+  landmarkId?: string;
+  landmarkMsg?: string;
+}
+
+interface DoorState {
+  isOpen: boolean;
+  progress: number;
+}
+
+export class HustWorldScene extends Phaser.Scene {
+  public readonly mapData: HustMapData = MAP_DATA;
+  public readonly elevatorSystem = new ElevatorSystem();
+  public readonly navigator = new FloorNavigator();
+
+  private callbacks!: HudCallbacks;
+  private overworldContainer!: Phaser.GameObjects.Container;
+  private interiorContainer!: Phaser.GameObjects.Container;
+  private playerSprite!: Phaser.GameObjects.Image;
+  private holdRingGfx!: Phaser.GameObjects.Graphics;
+  private nightOverlay!: Phaser.GameObjects.Rectangle;
+  private lampGlowGfx!: Phaser.GameObjects.Graphics;
+  private gpsGraphic!: Phaser.GameObjects.Graphics;
+  private guardFlashlight!: Phaser.GameObjects.Graphics;
+  private interiorDynamicGfx!: Phaser.GameObjects.Graphics;
+  private interiorLabelTexts: Map<string, Phaser.GameObjects.Text> = new Map();
+  private proximityTag!: Phaser.GameObjects.Text;
+  private lampCoords: Point2D[] = [];
+
+  private keys!: {
+    W: Phaser.Input.Keyboard.Key;
+    A: Phaser.Input.Keyboard.Key;
+    S: Phaser.Input.Keyboard.Key;
+    D: Phaser.Input.Keyboard.Key;
+    E: Phaser.Input.Keyboard.Key;
+    Q: Phaser.Input.Keyboard.Key;
+    C: Phaser.Input.Keyboard.Key;
+    M: Phaser.Input.Keyboard.Key;
+    I: Phaser.Input.Keyboard.Key;
+    SHIFT: Phaser.Input.Keyboard.Key;
+    SPACE: Phaser.Input.Keyboard.Key;
+  };
+
+  private playerX = MAP_DATA.meta.spawn[0];
+  private playerY = MAP_DATA.meta.spawn[1];
+  private overworldSavedPos: Point2D = [...MAP_DATA.meta.spawn];
+  private playerRadius = 9;
+  private walkAnimTimer = 0;
+  private facingDir: 'down' | 'up' | 'left' | 'right' = 'down';
+
+  private money = 1500000;
+  private stamina = 100;
+  private maxStamina = 100;
+  private knowledge = 2;
+  private drl = 65;
+  private gameMinutes = 8 * 60 + 15;
+  private tqbQrUnlocked = false;
+  private alertStars = 0;
+  private gpsTarget: { name: string; x: number; y: number } | null = null;
+  private isTalking = false;
+
+  private currentInteraction: ActiveInteraction | null = null;
+  private ridingCabinId: string | null = null;
+  private npcs: NpcWalker[] = [];
+  private outdoorStoryNpcs: NpcDef[] = [];
+  private hudSyncTimer = 0;
+  private minimapTimer = 0;
+  private interiorTransitionLock = false;
+  private staminaRegenCooldown = 0;
+
+  // Fixed integer gameplay zoom (NO zoom during gameplay!). Minimap has its own zoom!
+  private readonly gameplayZoom = 1.0;
+  private minimapZoom = 0.11;
+
+  private holdPrimaryTime = 0;
+  private holdPrimaryTriggered = false;
+  private holdSecondaryTime = 0;
+  private holdSecondaryTriggered = false;
+
+  private doorStates: Map<string, DoorState> = new Map();
+  private buildingGrid: Map<string, BuildingFeature[]> = new Map();
+  private readonly gridCell = 360;
+
+  constructor() {
+    super('HustWorldScene');
+  }
+
+  public setCallbacks(cb: HudCallbacks): void {
+    this.callbacks = cb;
+  }
+
+  public preload(): void {
+    const buildingKeys = [
+      'bld_tqb',
+      'bld_c1',
+      'bld_c7',
+      'bld_d3d5',
+      'bld_d35_wing',
+      'bld_d3d5_bridge',
+      'bld_b9',
+      'bld_b1_soict',
+      'bld_c2_hall',
+      'bld_c_white_red',
+      'bld_c10_louver',
+      'bld_d6_d9',
+      'bld_d8_modern',
+      'bld_be_boi',
+      'bld_lab_hall',
+      'bld_alumni',
+      'bld_sport_hall',
+      'bld_hospital',
+      'bld_shop_canteen',
+      'bld_highlands',
+      'bld_mixue',
+      'bld_bakery',
+      'bld_bookstore',
+      'bld_winmart',
+      'bld_shop_billiard',
+      'bld_shop_cafe',
+      'bld_shop_food',
+      'bld_shop_photo',
+      'bld_shop_tech',
+      'bld_shop_house_a',
+      'bld_shop_house_b',
+      'bld_shophouse',
+      'bld_parabol_gate',
+      'prop_tdn_stone',
+      'prop_tang_da',
+    ];
+    for (const k of buildingKeys) {
+      this.load.image(k, `/assets/buildings/${k}.png`);
+    }
+  }
+
+  private makeSharpText(
+    x: number,
+    y: number,
+    content: string,
+    style: Phaser.Types.GameObjects.Text.TextStyle
+  ): Phaser.GameObjects.Text {
+    const txt = this.add.text(x, y, content, {
+      fontFamily: UI_FONT,
+      padding: { x: 8, y: 4 },
+      ...style,
+    });
+    txt.setResolution(TEXT_RES);
+    return txt;
+  }
+
+  public create(): void {
+    buildPixelArtAtlas(this);
+    this.buildSpatialGrid();
+    this.initAmbientNpcs();
+    this.initOutdoorStoryNpcs();
+
+    this.overworldContainer = this.add.container(0, 0);
+    this.interiorContainer = this.add.container(0, 0);
+    this.interiorContainer.setVisible(false);
+
+    this.drawOverworldStatic();
+
+    this.gpsGraphic = this.add.graphics().setDepth(45);
+    this.overworldContainer.add(this.gpsGraphic);
+
+    this.guardFlashlight = this.add.graphics().setDepth(7800);
+    this.overworldContainer.add(this.guardFlashlight);
+
+    this.lampGlowGfx = this.add.graphics().setDepth(8600);
+    this.overworldContainer.add(this.lampGlowGfx);
+
+    // Full-red HUST IT1 Protagonist sprite (crisp 1:1 32x48 pixel art, Y-sorted with buildings!)
+    this.playerSprite = this.add.image(this.playerX, this.playerY, 'player_down_0');
+    this.playerSprite.setOrigin(0.5, 0.9);
+    this.playerSprite.setScale(1.0);
+    this.playerSprite.setDepth(this.playerY);
+
+    // Floating crisp proximity nameplate for nearby shops/buildings
+    this.proximityTag = this.makeSharpText(this.playerX, this.playerY - 60, '', {
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color: '#fef9c3',
+      backgroundColor: '#1e1b24ee',
+      padding: { x: 9, y: 4 },
+    })
+      .setOrigin(0.5)
+      .setDepth(8900)
+      .setVisible(false);
+
+    this.holdRingGfx = this.add.graphics().setDepth(9000);
+
+    this.nightOverlay = this.add.rectangle(
+      this.mapData.meta.width / 2,
+      this.mapData.meta.height / 2,
+      this.mapData.meta.width + 1600,
+      this.mapData.meta.height + 1600,
+      0x081024,
+      0
+    );
+    this.nightOverlay.setDepth(8500);
+
+    // Lock gameplay camera zoom strictly to 1.0 (zooming is ONLY allowed in Minimap / HUSTMap!)
+    this.cameras.main.setBounds(0, 0, this.mapData.meta.width, this.mapData.meta.height);
+    this.cameras.main.startFollow(this.playerSprite, true, 0.14, 0.14);
+    this.cameras.main.setZoom(this.gameplayZoom);
+
+    this.setupKeyboard();
+    this.emitHudSnapshot();
+    this.callbacks?.onToast(
+      'Chào mừng đến Cổng Parabol ĐH Bách khoa Hà Nội! Dùng WASD đi bộ, Shift chạy vừa, [E] nói chuyện, GIỮ [E] vào mọi tòa nhà, [M] mở HUSTMap.',
+      'info'
+    );
+  }
+
+  private setupKeyboard(): void {
+    const kb = this.input.keyboard!;
+    this.keys = {
+      W: kb.addKey(Phaser.Input.Keyboard.KeyCodes.W),
+      A: kb.addKey(Phaser.Input.Keyboard.KeyCodes.A),
+      S: kb.addKey(Phaser.Input.Keyboard.KeyCodes.S),
+      D: kb.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+      E: kb.addKey(Phaser.Input.Keyboard.KeyCodes.E),
+      Q: kb.addKey(Phaser.Input.Keyboard.KeyCodes.Q),
+      C: kb.addKey(Phaser.Input.Keyboard.KeyCodes.C),
+      M: kb.addKey(Phaser.Input.Keyboard.KeyCodes.M),
+      I: kb.addKey(Phaser.Input.Keyboard.KeyCodes.I),
+      SHIFT: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT),
+      SPACE: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
+    };
+
+    kb.on('keydown-E', () => {
+      if (this.isUiBlocked()) return;
+      if (this.currentInteraction?.kind === 'npc' && this.currentInteraction.npc) {
+        this.startDialogue(this.currentInteraction.npc);
+      } else if (this.currentInteraction?.kind === 'prop' && this.currentInteraction.prop?.kind === 'billiard_table') {
+        this.openPoolForProp(this.currentInteraction.prop);
+      }
+    });
+    kb.on('keydown-C', () => {
+      if (!this.isUiBlocked()) this.handleClimbOrSneakAction();
+    });
+    kb.on('keydown-M', () => {
+      if (!this.isUiBlocked()) this.callbacks?.onOpenFullMap();
+    });
+    kb.on('keydown-I', () => {
+      if (!this.isUiBlocked()) this.openActivePlaceInfo();
+    });
+  }
+
+  private isUiBlocked(): boolean {
+    if (this.isTalking) return true;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return true;
+    return Boolean(document.querySelector('dialog[open]'));
+  }
+
+  private buildSpatialGrid(): void {
+    for (const b of this.mapData.buildings) {
+      const [minX, minY, maxX, maxY] = b.bounds;
+      const cx0 = Math.floor(minX / this.gridCell);
+      const cy0 = Math.floor(minY / this.gridCell);
+      const cx1 = Math.floor(maxX / this.gridCell);
+      const cy1 = Math.floor(maxY / this.gridCell);
+      for (let gx = cx0; gx <= cx1; gx++) {
+        for (let gy = cy0; gy <= cy1; gy++) {
+          const key = `${gx},${gy}`;
+          let arr = this.buildingGrid.get(key);
+          if (!arr) {
+            arr = [];
+            this.buildingGrid.set(key, arr);
+          }
+          arr.push(b);
+        }
+      }
+    }
+  }
+
+  private initAmbientNpcs(): void {
+    const strollRoutes: Array<{ x: number; y: number; axis: 'x' | 'y'; range: number; speed: number; variant: number }> = [
+      { x: 1460, y: 1940, axis: 'x', range: 210, speed: 34, variant: 0 },
+      { x: 2220, y: 1080, axis: 'x', range: 170, speed: 30, variant: 1 },
+      { x: 2220, y: 1395, axis: 'x', range: 180, speed: 32, variant: 2 },
+      { x: 2240, y: 2560, axis: 'x', range: 175, speed: 30, variant: 0 },
+      { x: 2960, y: 1620, axis: 'y', range: 190, speed: 34, variant: 1 },
+      { x: 3280, y: 1850, axis: 'x', range: 130, speed: 28, variant: 2 },
+      { x: 3280, y: 2390, axis: 'x', range: 160, speed: 30, variant: 0 },
+      { x: 3670, y: 1920, axis: 'y', range: 220, speed: 35, variant: 1 },
+      { x: 4140, y: 1265, axis: 'x', range: 150, speed: 28, variant: 2 },
+      { x: 4606, y: 2200, axis: 'y', range: 210, speed: 34, variant: 0 },
+      { x: 2890, y: 3638, axis: 'x', range: 230, speed: 32, variant: 1 },
+      { x: 2050, y: 3638, axis: 'x', range: 210, speed: 34, variant: 2 },
+      { x: 780, y: 1940, axis: 'y', range: 220, speed: 30, variant: 0 },
+    ];
+
+    for (const r of strollRoutes) {
+      this.npcs.push({
+        x: r.x,
+        y: r.y,
+        vx: r.axis === 'x' ? r.speed : 0,
+        vy: r.axis === 'y' ? r.speed : 0,
+        variant: r.variant,
+        patrolAxis: r.axis,
+        patrolOrigin: [r.x, r.y],
+        patrolRange: r.range,
+        animTimer: Math.random() * 4,
+      });
+    }
+
+    // Iconic KTX B9 Night Guard patrolling behind the back fence!
+    const fence = this.mapData.landmarks.find((l) => l.id === 'fence_b9');
+    if (fence) {
+      this.npcs.push({
+        x: fence.x - 110,
+        y: fence.y - 24,
+        vx: 44,
+        vy: 0,
+        variant: 3,
+        label: 'Bảo vệ B9',
+        patrolAxis: 'x',
+        patrolOrigin: [fence.x, fence.y - 24],
+        patrolRange: 170,
+        animTimer: 0,
+      });
+    }
+  }
+
+  private initOutdoorStoryNpcs(): void {
+    this.outdoorStoryNpcs = [];
+    for (const item of OUTDOOR_NPCS) {
+      const lm = this.mapData.landmarks.find((l) => l.id === item.landmarkId);
+      if (!lm) continue;
+      this.outdoorStoryNpcs.push({
+        ...item.npc,
+        x: lm.x + item.offsetX,
+        y: lm.y + item.offsetY,
+      });
+    }
+  }
+
+  // =========================================================================
+  // UNIFIED 3/4 ORTHOGRAPHIC PIXEL-ART OVERWORLD RENDERER
+  // (Zero raw polygon extrusions, zero empty grey voids, true Y-sorting!)
+  // =========================================================================
+  private drawOverworldStatic(): void {
+    const W = this.mapData.meta.width;
+    const H = this.mapData.meta.height;
+
+    // 1. Lush natural grass base across world
+    const baseGrass = this.add.tileSprite(W / 2, H / 2, W, H, 'tile_grass').setDepth(0);
+    this.overworldContainer.add(baseGrass);
+
+    // 2. Paved plazas, raised sidewalks with granite curbs, courtyards & park strips
+    const curbGfx = this.add.graphics().setDepth(3);
+    for (const s of this.mapData.surfaces ?? []) {
+      if (s.kind === 'park') {
+        const parkTint = this.add.rectangle(s.x + s.w / 2, s.y + s.h / 2, s.w, s.h, 0x3b632c, 0.22).setDepth(1);
+        this.overworldContainer.add(parkTint);
+        continue;
+      }
+      const tileKey = s.kind === 'plaza' ? 'tile_paving' : 'tile_sidewalk';
+      const ts = this.add.tileSprite(s.x + s.w / 2, s.y + s.h / 2, s.w, s.h, tileKey).setDepth(2);
+      this.overworldContainer.add(ts);
+
+      if (s.curb) {
+        // Subtle 3/4 raised granite curb bevel
+        curbGfx.fillStyle(0x28221e, 0.16);
+        curbGfx.fillRect(s.x, s.y + s.h, s.w, 4);
+        curbGfx.lineStyle(3, 0x7a746c, 0.85);
+        curbGfx.strokeRect(s.x, s.y, s.w, s.h);
+        curbGfx.lineStyle(2, 0xe8e2d5, 0.8);
+        curbGfx.lineBetween(s.x + 1, s.y + 1, s.x + s.w - 1, s.y + 1);
+      }
+    }
+    this.overworldContainer.add(curbGfx);
+
+    // 3. Leisure zones (Sân vận động Bách Khoa with terracotta oval track & striped pitch!)
+    const groundGfx = this.add.graphics().setDepth(5);
+    for (const l of this.mapData.leisures) {
+      if (l.kind === 'stadium') {
+        const xs = l.polygon.map((p) => p[0]);
+        const ys = l.polygon.map((p) => p[1]);
+        const x0 = Math.min(...xs);
+        const y0 = Math.min(...ys);
+        const sw = Math.max(...xs) - x0;
+        const sh = Math.max(...ys) - y0;
+
+        // Concrete outer stadium apron
+        groundGfx.fillStyle(0x9e978c, 1);
+        groundGfx.fillRoundedRect(x0 - 10, y0 - 10, sw + 20, sh + 20, 48);
+        groundGfx.lineStyle(3, 0x4b4640, 0.9);
+        groundGfx.strokeRoundedRect(x0 - 10, y0 - 10, sw + 20, sh + 20, 48);
+
+        // Terracotta running track oval + lane lines
+        groundGfx.fillStyle(0xa8503c, 1);
+        groundGfx.fillRoundedRect(x0, y0, sw, sh, 120);
+        groundGfx.lineStyle(2, 0xe5c8b6, 0.45);
+        groundGfx.strokeRoundedRect(x0 + 16, y0 + 16, sw - 32, sh - 32, 108);
+        groundGfx.strokeRoundedRect(x0 + 34, y0 + 34, sw - 68, sh - 68, 94);
+
+        // Mowed striped football pitch
+        const px0 = x0 + 68;
+        const py0 = y0 + 58;
+        const pw = sw - 136;
+        const ph = sh - 116;
+        const stripes = 10;
+        const stripeW = pw / stripes;
+        for (let i = 0; i < stripes; i++) {
+          groundGfx.fillStyle(i % 2 === 0 ? 0x4f913d : 0x5ba146, 1);
+          groundGfx.fillRect(px0 + i * stripeW, py0, stripeW + 1, ph);
+        }
+        // Crisp white pitch lines, center circle & penalty boxes
+        groundGfx.lineStyle(3, 0xf8fafc, 0.88);
+        groundGfx.strokeRect(px0, py0, pw, ph);
+        groundGfx.lineBetween(px0 + pw / 2, py0, px0 + pw / 2, py0 + ph);
+        groundGfx.strokeCircle(px0 + pw / 2, py0 + ph / 2, 54);
+        groundGfx.strokeRect(px0, py0 + ph * 0.25, 84, ph * 0.5);
+        groundGfx.strokeRect(px0 + pw - 84, py0 + ph * 0.25, 84, ph * 0.5);
+        // North Bleachers (Khán đài A)
+        groundGfx.fillStyle(0xb6afa4, 1);
+        groundGfx.fillRoundedRect(x0 + 180, y0 - 22, sw - 360, 26, 4);
+        groundGfx.fillStyle(0xaa1d2b, 0.9);
+        groundGfx.fillRect(x0 + 190, y0 - 18, sw - 380, 6);
+        groundGfx.fillStyle(0xe2ddd2, 1);
+        groundGfx.fillRect(x0 + 190, y0 - 9, sw - 380, 5);
+      }
+    }
+
+    // 4. Hồ Tiền — Stone Embankment + Shimmering Tiled Water
+    for (const w of this.mapData.waters) {
+      const xs = w.polygon.map((p) => p[0]);
+      const ys = w.polygon.map((p) => p[1]);
+      const x0 = Math.min(...xs);
+      const y0 = Math.min(...ys);
+      const ww = Math.max(...xs) - x0;
+      const wh = Math.max(...ys) - y0;
+
+      // Stone embankment border + visible 3/4 north inner wall lip
+      groundGfx.fillStyle(0x9b9488, 1);
+      groundGfx.fillRoundedRect(x0 - 12, y0 - 12, ww + 24, wh + 24, 14);
+      groundGfx.lineStyle(3, 0x3b3530, 0.85);
+      groundGfx.strokeRoundedRect(x0 - 12, y0 - 12, ww + 24, wh + 24, 14);
+
+      const waterTile = this.add.tileSprite(x0 + ww / 2, y0 + wh / 2, ww, wh, 'tile_water').setDepth(6);
+      this.overworldContainer.add(waterTile);
+
+      const rimGfx = this.add.graphics().setDepth(7);
+      // 3/4 shadowed inner stone embankment along top rim
+      rimGfx.fillStyle(0x6e685f, 1);
+      rimGfx.fillRect(x0, y0, ww, 10);
+      rimGfx.fillStyle(0x1b4965, 0.35);
+      rimGfx.fillRect(x0, y0 + 10, ww, 8);
+      rimGfx.lineStyle(2, 0x9ad7ec, 0.5);
+      rimGfx.strokeRect(x0 + 2, y0 + 11, ww - 4, wh - 13);
+      this.overworldContainer.add(rimGfx);
+    }
+
+    // 5. Realistic Hanoi Asphalt Streets with Curbs, Medians, Lane Markings & Crosswalks
+    const roadStyles: Record<string, { width: number; color: number; curb: number; median?: boolean }> = {
+      footway: { width: 28, color: 0xbcb3a4, curb: 0x877e70 },
+      service: { width: 44, color: 0x626872, curb: 0x3e424a },
+      residential: { width: 58, color: 0x525761, curb: 0x353941 },
+      tertiary: { width: 78, color: 0x484d57, curb: 0x2d3139 },
+      secondary: { width: 108, color: 0x414650, curb: 0x282c34 },
+      primary: { width: 140, color: 0x3b4049, curb: 0x23272e, median: true },
+    };
+
+    const sortedRoads = [...this.mapData.roads].sort(
+      (a, b) => (roadStyles[a.highway]?.width ?? 30) - (roadStyles[b.highway]?.width ?? 30)
+    );
+
+    for (const r of sortedRoads) {
+      const st = roadStyles[r.highway] ?? roadStyles.service;
+      groundGfx.lineStyle(st.width + 8, st.curb, 1);
+      this.strokePath(groundGfx, r.points);
+    }
+    for (const r of sortedRoads) {
+      const st = roadStyles[r.highway] ?? roadStyles.service;
+      groundGfx.lineStyle(st.width, st.color, 1);
+      this.strokePath(groundGfx, r.points);
+    }
+    // Subtle asphalt center dividers & primary boulevard double-yellow median
+    for (const r of sortedRoads) {
+      const st = roadStyles[r.highway];
+      if (!st) continue;
+      if (st.median) {
+        groundGfx.lineStyle(6, 0xd4a438, 0.78);
+        this.strokePath(groundGfx, r.points);
+        groundGfx.lineStyle(2, 0x3b4049, 1);
+        this.strokePath(groundGfx, r.points);
+      } else if (r.highway === 'secondary' || r.highway === 'tertiary') {
+        groundGfx.lineStyle(3, 0xe8ecf2, 0.58);
+        this.strokeDashedPath(groundGfx, r.points, 28, 22);
+      }
+    }
+
+    // Zebra Crosswalks at intersections
+    for (const cw of this.mapData.crosswalks ?? []) {
+      groundGfx.fillStyle(0xeef2f6, 0.76);
+      if (cw.orientation === 'horizontal') {
+        for (let sx = cw.x + 6; sx < cw.x + cw.w - 6; sx += 16) {
+          groundGfx.fillRect(sx, cw.y + 2, 9, cw.h - 4);
+        }
+      } else {
+        for (let sy = cw.y + 6; sy < cw.y + cw.h - 6; sy += 16) {
+          groundGfx.fillRect(cw.x + 2, sy, cw.w - 4, 9);
+        }
+      }
+    }
+
+    this.overworldContainer.add(groundGfx);
+
+    // 6. Campus & Hospital Wrought-Iron Perimeter Fences + KTX B9 Broken-Bar Hole
+    const fenceGfx = this.add.graphics().setDepth(18);
+    for (const f of this.mapData.fences ?? []) {
+      const isHoriz = Math.abs(f.x2 - f.x1) >= Math.abs(f.y2 - f.y1);
+      const baseCol = f.style === 'hospital' ? 0xcad4de : f.style === 'park' ? 0x3e6638 : 0xb5644a;
+      if (isHoriz) {
+        const x0 = Math.min(f.x1, f.x2);
+        const w = Math.abs(f.x2 - f.x1);
+        fenceGfx.fillStyle(baseCol, 1);
+        fenceGfx.fillRect(x0, f.y1 - 4, w, 9);
+        fenceGfx.lineStyle(2, 0x2b1e19, 0.9);
+        fenceGfx.strokeRect(x0, f.y1 - 4, w, 9);
+        fenceGfx.lineStyle(2, 0x2d333b, 0.95);
+        fenceGfx.lineBetween(x0, f.y1 - 13, x0 + w, f.y1 - 13);
+        for (let fx = x0; fx <= x0 + w; fx += 14) {
+          fenceGfx.lineBetween(fx, f.y1 - 16, fx, f.y1 - 3);
+        }
+        for (const pxEnd of [x0, x0 + w]) {
+          fenceGfx.fillStyle(baseCol, 1);
+          fenceGfx.fillRect(pxEnd - 5, f.y1 - 16, 10, 20);
+          fenceGfx.fillStyle(0xf1e7d6, 1);
+          fenceGfx.fillRect(pxEnd - 6, f.y1 - 18, 12, 4);
+        }
+      } else {
+        const y0 = Math.min(f.y1, f.y2);
+        const h = Math.abs(f.y2 - f.y1);
+        fenceGfx.fillStyle(baseCol, 1);
+        fenceGfx.fillRect(f.x1 - 4, y0, 9, h);
+        fenceGfx.lineStyle(2, 0x2b1e19, 0.9);
+        fenceGfx.strokeRect(f.x1 - 4, y0, 9, h);
+        fenceGfx.lineStyle(2, 0x2d333b, 0.95);
+        for (let fy = y0; fy <= y0 + h; fy += 18) {
+          fenceGfx.lineBetween(f.x1 - 3, fy, f.x1 + 3, fy);
+        }
+        for (const pyEnd of [y0, y0 + h]) {
+          fenceGfx.fillStyle(baseCol, 1);
+          fenceGfx.fillRect(f.x1 - 6, pyEnd - 6, 12, 12);
+          fenceGfx.fillStyle(0xf1e7d6, 1);
+          fenceGfx.fillRect(f.x1 - 7, pyEnd - 8, 14, 3);
+        }
+      }
+    }
+    this.overworldContainer.add(fenceGfx);
+
+    // 7. Ground Contact Shadows + Glowing Welcome Entrance Doormats
+    const shadowGfx = this.add.graphics().setDepth(22);
+    const matGfx = this.add.graphics().setDepth(25);
+
+    for (const b of this.mapData.buildings) {
+      const [minX, minY, maxX, maxY] = b.bounds;
+      // Soft grounded contact shadow cast bottom-right
+      shadowGfx.fillStyle(0x1f1714, 0.24);
+      shadowGfx.fillRoundedRect(minX + 10, minY + 12, maxX - minX + 6, maxY - minY + 4, 6);
+
+      if (b.entrance) {
+        const [ex, ey] = b.entrance;
+        const isFlagship = ['tqb', 'd3_d5', 'c7', 'b9', 'c1', 'phu_ky'].includes(b.enterableId ?? '');
+        matGfx.fillStyle(isFlagship ? 0xfbbf24 : 0x38bdf8, isFlagship ? 0.34 : 0.22);
+        matGfx.fillCircle(ex, ey, isFlagship ? 22 : 16);
+        matGfx.fillStyle(isFlagship ? 0xaa1d2b : 0x475569, 1);
+        matGfx.fillRoundedRect(ex - 13, ey - 7, 26, 14, 3);
+        matGfx.lineStyle(2, isFlagship ? 0xfef08a : 0xe2e8f0, 0.95);
+        matGfx.strokeRoundedRect(ex - 13, ey - 7, 26, 14, 3);
+      }
+    }
+
+    // Visual KTX B9 Broken Iron-Bar Hole (Lỗ hổng song sắt KTX B9!)
+    const fenceLm = this.mapData.landmarks.find((l) => l.id === 'fence_b9');
+    if (fenceLm) {
+      matGfx.fillStyle(0xa88f6c, 0.72);
+      matGfx.fillRoundedRect(fenceLm.x - 16, fenceLm.y - 26, 32, 52, 8);
+      matGfx.lineStyle(3, 0x1e293b, 1);
+      matGfx.lineBetween(fenceLm.x - 22, fenceLm.y - 16, fenceLm.x - 12, fenceLm.y - 6);
+      matGfx.lineBetween(fenceLm.x + 22, fenceLm.y - 16, fenceLm.x + 12, fenceLm.y - 6);
+      matGfx.lineStyle(3, 0xf59e0b, 0.95);
+      matGfx.strokeRoundedRect(fenceLm.x - 28, fenceLm.y - 18, 56, 36, 6);
+    }
+
+    this.overworldContainer.add([shadowGfx, matGfx]);
+
+    // 8. ALL Y-SORTED WORLD OBJECTS (Buildings, Trees, Props, Gates, Monuments, NPCs!)
+    // Added directly to scene (not Container) or kept in a dedicated overworld visibility list so Phaser depth Y-sorting works seamlessly with the Player!
+    // NOTE: Keeping them in overworldContainer with a container doesn't allow player sprite depth interleaving unless player is inside overworldContainer OR overworld objects live on scene.
+    // Let's place playerSprite INSIDE overworldContainer during overworld, OR better: keep Y-sorted objects on the scene and toggle visibility via a dedicated array!
+    // Wait: let's add them to overworldContainer AND sort dynamically? No — Phaser's built-in depth sorting on scene is O(N log N) native and effortless if we track overworldSceneObjs!
+    // Even cleaner: keep static ground inside `overworldContainer`, and put all Y-sorted sprites directly on the scene tracked in `overworldDepthObjs` so `playerSprite.setDepth(this.playerY)` interleaves with EVERY building, tree, gate, and NPC at 60fps!
+
+    this.lampCoords = [];
+    for (const tree of this.mapData.trees) {
+      const key = tree.kind === 'bush' ? 'tree_bush' : tree.kind === 'flamboyant' ? 'tree_flamboyant' : 'tree_big';
+      const spr = this.add.image(tree.x, tree.y, key).setOrigin(0.5, 0.88).setDepth(tree.y);
+      this.overworldDepthObjs.push(spr);
+    }
+    for (const prop of this.mapData.outdoorProps) {
+      const key = `prop_${prop.kind}`;
+      if (prop.kind === 'lamp') this.lampCoords.push([prop.x, prop.y]);
+      if (this.textures.exists(key)) {
+        const spr = this.add.image(prop.x, prop.y, key).setOrigin(0.5, 0.86).setDepth(prop.y);
+        this.overworldDepthObjs.push(spr);
+      }
+    }
+
+    // Ambient walking NPC sprites (true animated pixel-art pedestrians!)
+    for (const npc of this.npcs) {
+      const spr = this.add
+        .image(npc.x, npc.y, `walker_${npc.variant}_down_0`)
+        .setOrigin(0.5, 0.9)
+        .setDepth(npc.y);
+      npc.sprite = spr;
+      this.overworldDepthObjs.push(spr);
+    }
+
+    // Outdoor Story NPCs (Anh Minh SVTN & Cô Ba Trà Đá)
+    for (const npc of this.outdoorStoryNpcs) {
+      const spr = this.add.image(npc.x, npc.y, `npc_${npc.spriteKind}`).setOrigin(0.5, 0.9).setDepth(npc.y);
+      const lbl = this.makeSharpText(npc.x, npc.y - 52, `${npc.name} 💬`, {
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        backgroundColor: '#1e1b24e6',
+        padding: { x: 7, y: 3 },
+      })
+        .setOrigin(0.5)
+        .setDepth(7000);
+      this.overworldDepthObjs.push(spr, lbl);
+    }
+
+    // 100% Unified Orthographic 3/4 Buildings!
+    for (const b of this.mapData.buildings) {
+      const [minX, , maxX, maxY] = b.bounds;
+      const bw = maxX - minX;
+      const sk = b.spriteKey && this.textures.exists(b.spriteKey) ? b.spriteKey : 'bld_shophouse';
+      const tex = this.textures.get(sk).getSourceImage() as HTMLImageElement;
+      const scale = bw / tex.width;
+      const spr = this.add.image(b.center[0], maxY + 6, sk);
+      spr.setOrigin(0.5, 0.97);
+      spr.setScale(scale);
+      spr.setDepth(maxY + 2);
+      this.overworldDepthObjs.push(spr);
+    }
+
+    // Iconic Monuments & Gates (Clean orthographic 3/4, off roadway!)
+    const parabol = this.mapData.landmarks.find((l) => l.id === 'gate_parabol');
+    if (parabol && this.textures.exists('bld_parabol_gate')) {
+      const gateSpr = this.add
+        .image(parabol.x, parabol.y + 4, 'bld_parabol_gate')
+        .setOrigin(0.5, 0.9)
+        .setScale(0.86)
+        .setDepth(parabol.y + 4);
+      this.overworldDepthObjs.push(gateSpr);
+    }
+    const tdnStone = this.mapData.landmarks.find((l) => l.id === 'gate_tdn');
+    if (tdnStone && this.textures.exists('prop_tdn_stone')) {
+      const stoneSpr = this.add
+        .image(tdnStone.x, tdnStone.y + 6, 'prop_tdn_stone')
+        .setOrigin(0.5, 0.88)
+        .setScale(0.76)
+        .setDepth(tdnStone.y + 6);
+      this.overworldDepthObjs.push(stoneSpr);
+    }
+    const tangDa = this.mapData.landmarks.find((l) => l.id === 'tang_da_nha_nam');
+    if (tangDa && this.textures.exists('prop_tang_da')) {
+      const rockSpr = this.add
+        .image(tangDa.x, tangDa.y + 6, 'prop_tang_da')
+        .setOrigin(0.5, 0.88)
+        .setScale(0.74)
+        .setDepth(tangDa.y + 6);
+      this.overworldDepthObjs.push(rockSpr);
+    }
+
+    // 9. CRISP, NON-OVERLAPPING ARCHITECTURAL & STREET SIGNAGE
+    const placedLabels: Rect[] = [];
+    const tryAddLabel = (
+      x: number,
+      y: number,
+      text: string,
+      style: Phaser.Types.GameObjects.Text.TextStyle,
+      depth = 7100,
+      force = false
+    ) => {
+      const approxW = text.length * 7.2 + 18;
+      const approxH = 26;
+      const box: Rect = { x: x - approxW / 2, y: y - approxH / 2, w: approxW, h: approxH };
+      if (!force) {
+        for (const p of placedLabels) {
+          if (box.x < p.x + p.w + 8 && box.x + box.w + 8 > p.x && box.y < p.y + p.h + 6 && box.y + box.h + 6 > p.y) {
+            return;
+          }
+        }
+      }
+      placedLabels.push(box);
+      const t = this.makeSharpText(x, y, text, style).setOrigin(0.5).setDepth(depth);
+      this.overworldDepthObjs.push(t);
+    };
+
+    // Major Campus & District Buildings (clean flagship badges; small street shops show on proximity tag!)
+    const flagshipIds = new Set(['tqb', 'c1', 'd3_d5', 'c7', 'b9', 'phu_ky']);
+    const featuredKeywords = [
+      'Nhà B1',
+      'Tòa nhà C2',
+      'Nhà C3',
+      'Nhà C5',
+      'Nhà C10',
+      'Giảng đường D6',
+      'Giảng đường D7',
+      'Giảng đường D8',
+      'Giảng đường D9',
+      'Trung tâm Việt Đức',
+      'Nhà thi đấu',
+      'Bể bơi',
+      'Căng tin B5-9',
+      'Khoa Khám bệnh',
+      'Highlands Coffee Bách Khoa',
+      'ADCBook',
+      'Cựu sinh viên',
+    ];
+
+    for (const b of this.mapData.buildings) {
+      const isFlagship = flagshipIds.has(b.enterableId ?? '') && b.entranceId !== 'mid_d35';
+      const isFeatured = featuredKeywords.some((kw) => b.name.includes(kw));
+      if (!isFlagship && !isFeatured) continue;
+
+      const [, minY] = b.bounds;
+      const labelText = isFlagship ? `${b.name} (${b.levels}F)` : b.name;
+      tryAddLabel(
+        b.center[0],
+        minY - 38,
+        labelText,
+        {
+          fontSize: isFlagship ? '13px' : '11.5px',
+          fontStyle: 'bold',
+          color: isFlagship ? '#fef08a' : '#f8fafc',
+          backgroundColor: isFlagship ? '#881824ee' : '#1e293be0',
+          padding: { x: 9, y: 4 },
+        },
+        isFlagship ? 7200 : 7100,
+        isFlagship
+      );
+    }
+
+    // Crisp Street Name Plaques (Hanoi blue/dark street signs!)
+    const streetPlaques: Array<{ name: string; x: number; y: number }> = [
+      { name: 'Đường Đại Cồ Việt', x: 1620, y: 240 },
+      { name: 'Đường Đại Cồ Việt', x: 3220, y: 240 },
+      { name: 'Đường Giải Phóng', x: 960, y: 1220 },
+      { name: 'Đường Giải Phóng', x: 960, y: 2920 },
+      { name: 'Đại lộ Parabol', x: 1680, y: 1940 },
+      { name: 'Phố Tạ Quang Bửu', x: 3740, y: 2440 },
+      { name: 'Phố Trần Đại Nghĩa', x: 4680, y: 1640 },
+      { name: 'Phố Lê Thanh Nghị', x: 2200, y: 3560 },
+      { name: 'Phố Lê Thanh Nghị', x: 4220, y: 3560 },
+    ];
+    for (const sp of streetPlaques) {
+      tryAddLabel(
+        sp.x,
+        sp.y,
+        sp.name,
+        {
+          fontSize: '12.5px',
+          fontStyle: 'bold',
+          color: '#ffffff',
+          backgroundColor: '#1e3a8ae0',
+          padding: { x: 10, y: 4 },
+        },
+        7050
+      );
+    }
+
+    // Key Landmarks & Official HUSTMap Parking Zones
+    for (const lm of this.mapData.landmarks) {
+      const isParking = lm.kind === 'parking';
+      tryAddLabel(
+        lm.x,
+        lm.y - (isParking ? 40 : 54),
+        isParking ? `🅿 ${lm.name}` : lm.name,
+        {
+          fontSize: isParking ? '11px' : '12px',
+          fontStyle: 'bold',
+          color: lm.kind === 'fence' ? '#fde047' : '#ffffff',
+          backgroundColor: lm.kind === 'gate' ? '#991b1bee' : isParking ? '#1d4ed8e6' : '#0f172ae6',
+          padding: { x: 8, y: 4 },
+        },
+        isParking ? 7080 : 7250,
+        !isParking
+      );
+    }
+  }
+
+  private overworldDepthObjs: Phaser.GameObjects.GameObject[] = [];
+
+  private setOverworldVisible(visible: boolean): void {
+    this.overworldContainer.setVisible(visible);
+    for (const obj of this.overworldDepthObjs) {
+      if ('setVisible' in obj && typeof (obj as Phaser.GameObjects.Image).setVisible === 'function') {
+        (obj as Phaser.GameObjects.Image).setVisible(visible);
+      }
+    }
+    if (!visible) this.proximityTag.setVisible(false);
+  }
+
+  private strokePath(gfx: Phaser.GameObjects.Graphics, pts: Point2D[]): void {
+    if (pts.length < 2) return;
+    gfx.beginPath();
+    gfx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) gfx.lineTo(pts[i][0], pts[i][1]);
+    gfx.strokePath();
+  }
+
+  private strokeDashedPath(gfx: Phaser.GameObjects.Graphics, pts: Point2D[], dash: number, gap: number): void {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x1, y1] = pts[i];
+      const [x2, y2] = pts[i + 1];
+      const dist = Math.hypot(x2 - x1, y2 - y1);
+      if (dist < 1) continue;
+      const dx = (x2 - x1) / dist;
+      const dy = (y2 - y1) / dist;
+      let d = 0;
+      while (d < dist) {
+        const end = Math.min(dist, d + dash);
+        gfx.beginPath();
+        gfx.moveTo(x1 + dx * d, y1 + dy * d);
+        gfx.lineTo(x1 + dx * end, y1 + dy * end);
+        gfx.strokePath();
+        d += dash + gap;
+      }
+    }
+  }
+
+  // =========================================================================
+  // 3/4 PIXEL-ART INTERIOR RENDERER
+  // =========================================================================
+  private rebuildInteriorGraphics(): void {
+    const layout = this.navigator.getCurrentFloorLayout();
+    const bDef = this.navigator.getCurrentBuilding();
+    if (!layout || !bDef) return;
+
+    this.interiorContainer.removeAll(true);
+    this.interiorLabelTexts.clear();
+
+    const { w, h } = layout.bounds;
+    const bg = this.add.graphics().setDepth(0);
+
+    const altitudeScale = Math.max(0.42, 1 - (layout.floor - 1) * 0.06);
+    bg.fillStyle(0x162436, 1);
+    bg.fillRect(-520, -520, w + 1040, h + 1040);
+    bg.fillStyle(0x27472b, 0.45);
+    bg.fillRect(-520, -520, w + 1040, h + 1040);
+    bg.lineStyle(1, 0x38583c, 0.55);
+    const gridStep = Math.round(72 * altitudeScale);
+    for (let gx = -420; gx < w + 420; gx += gridStep) bg.lineBetween(gx, -420, gx, h + 420);
+    for (let gy = -420; gy < h + 420; gy += gridStep) bg.lineBetween(-420, gy, w + 420, gy);
+    this.interiorContainer.add(bg);
+
+    for (const r of layout.rooms) {
+      if (r.kind === 'pool_swim') {
+        const poolGfx = this.add.graphics().setDepth(6);
+        poolGfx.fillStyle(0x0284c7, 1);
+        poolGfx.fillRoundedRect(r.x, r.y, r.w, r.h, 8);
+        poolGfx.lineStyle(6, 0xe2e8f0, 1);
+        poolGfx.strokeRoundedRect(r.x, r.y, r.w, r.h, 8);
+        poolGfx.lineStyle(3, 0xfacc15, 0.78);
+        for (let ly = r.y + 52; ly < r.y + r.h - 24; ly += 52) {
+          poolGfx.lineBetween(r.x + 12, ly, r.x + r.w - 12, ly);
+        }
+        poolGfx.fillStyle(0x7dd3fc, 0.28);
+        poolGfx.fillRect(r.x + 16, r.y + 14, r.w - 32, 16);
+        this.interiorContainer.add(poolGfx);
+        continue;
+      }
+
+      let tileKey = 'tile_stone_lobby';
+      if (r.kind === 'dorm_room' || r.kind === 'library') tileKey = 'tile_wood';
+      else if (r.kind === 'classroom') tileKey = 'tile_classroom';
+      else if (r.kind === 'lab') tileKey = 'tile_lab_epoxy';
+      else if (r.kind === 'billiard') tileKey = 'tile_billiard_floor';
+      else if (r.kind === 'cafe') tileKey = 'tile_cafe_wood';
+      else if (r.kind === 'canteen') tileKey = 'tile_canteen_checker';
+      else if (r.kind === 'shop') tileKey = 'tile_shop_marble';
+      else if (r.kind === 'medical') tileKey = 'tile_hospital_tile';
+      else if (r.kind === 'sport') tileKey = 'tile_gym_court';
+      else if (r.kind === 'auditorium') tileKey = 'tile_auditorium';
+      else if (r.kind === 'skybridge') tileKey = bDef.id === 'b9' ? 'tile_balcony' : 'tile_stone_lobby';
+      else if (r.kind === 'utility' && (r.id.includes('yard') || r.id.includes('void'))) tileKey = 'tile_grass';
+
+      const ts = this.add.tileSprite(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h, tileKey).setDepth(5);
+      if (r.id.includes('void')) ts.setAlpha(0.55);
+      this.interiorContainer.add(ts);
+    }
+
+    const stairGfx = this.add.graphics().setDepth(20);
+    for (const st of layout.stairwells) {
+      stairGfx.fillStyle(0x475569, 1);
+      stairGfx.fillRoundedRect(st.x, st.y, st.w, st.h, 5);
+      for (let i = 0; i < 7; i++) {
+        const sy = st.y + 10 + i * 13;
+        stairGfx.fillStyle(i % 2 === 0 ? 0x94a3b8 : 0x64748b, 1);
+        stairGfx.fillRect(st.x + 8, sy, st.w - 16, 10);
+        stairGfx.fillStyle(0xcbd5e1, 0.7);
+        stairGfx.fillRect(st.x + 8, sy, st.w - 16, 2);
+      }
+      stairGfx.fillStyle(0xb45309, 1);
+      stairGfx.fillRect(st.x + 4, st.y + 4, 5, st.h - 8);
+      stairGfx.fillRect(st.x + st.w - 9, st.y + 4, 5, st.h - 8);
+    }
+
+    for (const ex of layout.exits) {
+      stairGfx.fillStyle(0x16a34a, 0.92);
+      stairGfx.fillRoundedRect(ex.x, ex.y, ex.w, ex.h, 4);
+      stairGfx.lineStyle(2, 0xbbf7d0, 1);
+      stairGfx.strokeRoundedRect(ex.x, ex.y, ex.w, ex.h, 4);
+    }
+    this.interiorContainer.add(stairGfx);
+
+    const wallGfx = this.add.graphics();
+    for (const wall of layout.walls) {
+      const isHoriz = wall.w >= wall.h;
+      const faceH = isHoriz ? WALL_FACE_H : 12;
+      wallGfx.fillStyle(0x2b1e19, 1);
+      wallGfx.fillRect(wall.x, wall.y - 12, wall.w, wall.h);
+      wallGfx.fillStyle(0x52392e, 1);
+      wallGfx.fillRect(wall.x + 2, wall.y - 10, Math.max(0, wall.w - 4), Math.max(0, wall.h - 4));
+
+      if (isHoriz) {
+        wallGfx.fillStyle(0xe5d3b3, 1);
+        wallGfx.fillRect(wall.x, wall.y + wall.h - 12, wall.w, faceH - 12);
+        wallGfx.fillStyle(0x6b4226, 1);
+        wallGfx.fillRect(wall.x, wall.y + wall.h + faceH - 30, wall.w, 6);
+        wallGfx.fillStyle(0x000000, 0.2);
+        wallGfx.fillRect(wall.x, wall.y + wall.h + faceH - 24, wall.w, 4);
+      }
+    }
+    wallGfx.setDepth(35);
+    this.interiorContainer.add(wallGfx);
+
+    const winGfx = this.add.graphics().setDepth(42);
+    for (const win of layout.windows) {
+      winGfx.fillStyle(0x4a2b13, 1);
+      winGfx.fillRect(win.x, win.y - 6, win.w, win.h + 18);
+      winGfx.fillStyle(0x38bdf8, 0.65);
+      winGfx.fillRect(win.x + 4, win.y - 2, win.w - 8, win.h + 10);
+      winGfx.lineStyle(2, 0xe0f2fe, 0.9);
+      winGfx.strokeRect(win.x + 4, win.y - 2, win.w - 8, win.h + 10);
+    }
+    this.interiorContainer.add(winGfx);
+
+    const furnTexMap: Record<DecorationKind, string> = {
+      bookshelf: 'furn_bookshelf',
+      study_desk: 'furn_study_desk',
+      class_desk: 'furn_class_desk',
+      chalkboard: 'furn_chalkboard',
+      bunk_bed: 'furn_bunk_bed',
+      pc_desk: 'furn_pc_desk',
+      anime_poster: 'furn_anime_poster',
+      billiard_table: 'furn_billiard',
+      vending: 'furn_vending',
+      locker: 'furn_locker',
+      rug_red: 'furn_rug_red',
+      potted_plant: 'prop_potted_plant',
+      cafe_counter: 'furn_cafe_counter',
+      cafe_table: 'furn_cafe_table',
+      canteen_counter: 'furn_canteen_counter',
+      canteen_table: 'furn_canteen_table',
+      book_island: 'furn_book_island',
+      checkout: 'furn_checkout',
+      shelf_retail: 'furn_shelf_retail',
+      server_rack: 'furn_server_rack',
+      lab_bench: 'furn_lab_bench',
+      stage_podium: 'furn_stage_podium',
+      auditorium_row: 'furn_auditorium_row',
+      hospital_bed: 'furn_hospital_bed',
+      barber_station: 'furn_barber_station',
+      photocopier: 'furn_photocopier',
+      hoop_sport: 'furn_hoop_sport',
+      mixue_counter: 'furn_mixue_counter',
+      bakery_case: 'furn_bakery_case',
+      dorm_desk: 'furn_dorm_desk',
+    };
+
+    for (const dec of layout.decorations) {
+      const key = furnTexMap[dec.kind];
+      if (!key || !this.textures.exists(key)) continue;
+      const spr = this.add.image(dec.x, dec.y, key).setOrigin(0, 0);
+      if (dec.kind === 'rug_red') spr.setDepth(12);
+      else if (dec.kind === 'chalkboard' || dec.kind === 'anime_poster') spr.setDepth(46);
+      else spr.setDepth(dec.y + spr.height * 0.78);
+      this.interiorContainer.add(spr);
+    }
+
+    const propGfx = this.add.graphics().setDepth(48);
+    for (const p of layout.props) {
+      if (p.kind === 'guard_qr' || p.kind === 'info_board' || p.kind === 'npc' || p.kind === 'balcony') {
+        propGfx.fillStyle(p.kind === 'guard_qr' ? 0xaa1d2b : p.kind === 'npc' ? 0xb91c1c : 0x1d4ed8, 0.92);
+        propGfx.fillRoundedRect(p.x, p.y, p.w, p.h, 6);
+        propGfx.lineStyle(2, 0xfef08a, 0.9);
+        propGfx.strokeRoundedRect(p.x, p.y, p.w, p.h, 6);
+      }
+    }
+    this.interiorContainer.add(propGfx);
+
+    for (const npc of layout.npcs) {
+      const spr = this.add.image(npc.x, npc.y, `npc_${npc.spriteKind}`).setOrigin(0.5, 0.9).setDepth(npc.y);
+      const lbl = this.makeSharpText(npc.x, npc.y - 50, `${npc.name} 💬`, {
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        backgroundColor: '#0f172ae6',
+        padding: { x: 6, y: 3 },
+      })
+        .setOrigin(0.5)
+        .setDepth(5200);
+      this.interiorContainer.add([spr, lbl]);
+    }
+
+    this.interiorDynamicGfx = this.add.graphics().setDepth(4500);
+    this.interiorContainer.add(this.interiorDynamicGfx);
+
+    for (const r of layout.rooms) {
+      const t = this.makeSharpText(r.x + r.w / 2, r.y + 24, r.label, {
+        fontSize: '11.5px',
+        fontStyle: 'bold',
+        color: r.kind === 'billiard' ? '#e2e8f0' : '#0f172a',
+        backgroundColor: r.kind === 'billiard' ? '#0f172ad8' : '#ffffffd8',
+        padding: { x: 7, y: 3 },
+      })
+        .setOrigin(0.5)
+        .setDepth(5200);
+      this.interiorContainer.add(t);
+    }
+
+    for (const st of layout.stairwells) {
+      const upTxt = layout.floor < st.maxFloor ? '▲ Giữ E Lên' : 'Đỉnh';
+      const dnTxt = layout.floor > st.minFloor ? '▼ Giữ Q Xuống' : 'Đáy';
+      const t = this.makeSharpText(st.x + st.w / 2, st.y + st.h / 2, `${st.label}\n${upTxt} | ${dnTxt}`, {
+        fontSize: '10.5px',
+        fontStyle: 'bold',
+        align: 'center',
+        color: '#0f172a',
+        backgroundColor: '#fef9c3ee',
+        padding: { x: 6, y: 4 },
+      })
+        .setOrigin(0.5)
+        .setDepth(5200);
+      this.interiorContainer.add(t);
+    }
+
+    for (const el of layout.elevators) {
+      const t = this.makeSharpText(el.x + el.w / 2, el.y - 24, `${el.label}: T?`, {
+        fontFamily: 'monospace',
+        fontSize: '11.5px',
+        fontStyle: 'bold',
+        color: '#fde047',
+        backgroundColor: '#090d16ee',
+        padding: { x: 7, y: 3 },
+      })
+        .setOrigin(0.5)
+        .setDepth(5200);
+      this.interiorContainer.add(t);
+      this.interiorLabelTexts.set(el.cabinId, t);
+    }
+
+    for (const ex of layout.exits) {
+      const t = this.makeSharpText(ex.x + ex.w / 2, ex.y + ex.h / 2, `RA NGOÀI: ${ex.label}`, {
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        padding: { x: 6, y: 3 },
+      })
+        .setOrigin(0.5)
+        .setDepth(5200);
+      this.interiorContainer.add(t);
+    }
+
+    for (const p of layout.props) {
+      const t = this.makeSharpText(p.x + p.w / 2, p.y - 12, p.label, {
+        fontSize: '10.5px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        backgroundColor: '#0f172ad8',
+        padding: { x: 6, y: 3 },
+      })
+        .setOrigin(0.5)
+        .setDepth(5200);
+      this.interiorContainer.add(t);
+    }
+
+    this.cameras.main.setBounds(-180, -140, w + 360, h + 280);
+    this.cameras.main.setZoom(this.gameplayZoom);
+  }
+
+  private drawInteriorDynamics(dt: number): void {
+    const layout = this.navigator.getCurrentFloorLayout();
+    const bDef = this.navigator.getCurrentBuilding();
+    if (!layout || !bDef || !this.interiorDynamicGfx) return;
+
+    const g = this.interiorDynamicGfx;
+    g.clear();
+
+    if (bDef.id === 'tqb' && layout.floor === 1 && !this.tqbQrUnlocked) {
+      g.fillStyle(0xdc2626, 0.9);
+      g.fillRect(435, 114, 110, 14);
+      g.lineStyle(2, 0xfef08a, 1);
+      g.strokeRect(435, 114, 110, 14);
+    }
+
+    for (const door of layout.doors) {
+      let state = this.doorStates.get(door.id);
+      if (!state) {
+        state = { isOpen: Boolean(door.initiallyOpen), progress: door.initiallyOpen ? 1 : 0 };
+        this.doorStates.set(door.id, state);
+      }
+      const target = state.isOpen ? 1 : 0;
+      if (state.progress !== target) {
+        const dir = target > state.progress ? 1 : -1;
+        state.progress = Phaser.Math.Clamp(state.progress + dir * dt * 3.4, 0, 1);
+      }
+
+      g.fillStyle(0x000000, 0.18);
+      g.fillRect(door.x, door.y + door.h, door.w, 6);
+      g.fillStyle(0x4a2b13, 1);
+      g.fillRect(door.x - 4, door.y - 6, 6, door.h + 18);
+      g.fillRect(door.x + door.w - 2, door.y - 6, 6, door.h + 18);
+
+      const angle = -state.progress * (Math.PI * 0.48);
+      const leafLen = door.w;
+      const hx = door.x;
+      const hy = door.y + 4;
+      const ex = hx + Math.cos(angle) * leafLen;
+      const ey = hy + Math.sin(angle) * leafLen;
+
+      g.lineStyle(12, 0x9c5d31, 1);
+      g.beginPath();
+      g.moveTo(hx, hy);
+      g.lineTo(ex, ey);
+      g.strokePath();
+      g.lineStyle(2, 0x2b1e19, 1);
+      g.beginPath();
+      g.moveTo(hx, hy);
+      g.lineTo(ex, ey);
+      g.strokePath();
+      g.fillStyle(0xfacc15, 1);
+      g.fillCircle(hx + Math.cos(angle) * (leafLen * 0.8), hy + Math.sin(angle) * (leafLen * 0.8), 3);
+    }
+
+    for (const el of layout.elevators) {
+      const cabin = this.elevatorSystem.getCabin(el.cabinId);
+      const isHere = cabin && Math.round(cabin.currentFloor) === layout.floor && cabin.state !== 'moving';
+      const doorOpen = isHere ? cabin.doorProgress : 0;
+
+      g.fillStyle(0x475569, 1);
+      g.fillRect(el.x - 4, el.y - 12, el.w + 8, el.h + 12);
+      const isQueued = cabin?.queue.includes(layout.floor);
+      g.fillStyle(isQueued ? 0xfacc15 : 0xef4444, 1);
+      g.fillCircle(el.x + el.w + 8, el.y + el.h - 14, 4);
+
+      g.fillStyle(isHere ? 0xfef3c7 : 0x0f172a, 1);
+      g.fillRect(el.x + 4, el.y - 4, el.w - 8, el.h);
+      if (isHere) {
+        g.fillStyle(0xbae6fd, 0.85);
+        g.fillRect(el.x + 22, el.y + 2, el.w - 44, 18);
+      }
+
+      const halfW = (el.w - 8) / 2;
+      const closedLeafW = Math.max(2, halfW * (1 - doorOpen));
+      g.fillStyle(0x94a3b8, 1);
+      g.fillRect(el.x + 4, el.y - 4, closedLeafW, el.h);
+      g.fillRect(el.x + el.w - 4 - closedLeafW, el.y - 4, closedLeafW, el.h);
+      g.lineStyle(2, isHere && doorOpen > 0.7 ? 0x22c55e : 0x334155, 1);
+      g.strokeRect(el.x + 4, el.y - 4, el.w - 8, el.h);
+
+      if (isHere && doorOpen > 0.75) {
+        g.lineStyle(3, 0x4ade80, 0.75);
+        g.strokeRoundedRect(el.x - 6, el.y - 14, el.w + 12, el.h + 16, 4);
+      }
+
+      const lbl = this.interiorLabelTexts.get(el.cabinId);
+      if (lbl && cabin) {
+        const fl = Math.round(cabin.currentFloor);
+        const arrow = cabin.direction > 0 ? '▲' : cabin.direction < 0 ? '▼' : '●';
+        const status = isHere && doorOpen > 0.7 ? 'MỞ CỬA (TING!)' : `${String(fl).padStart(2, '0')} ${arrow}`;
+        lbl.setText(`${el.label}: ${status}`);
+      }
+    }
+  }
+
+  // =========================================================================
+  // UPDATE LOOP
+  // =========================================================================
+  public update(_time: number, deltaMs: number): void {
+    const dt = Math.min(0.05, deltaMs / 1000);
+
+    if (!this.isTalking) {
+      this.gameMinutes = (this.gameMinutes + dt * (40 / 60)) % (24 * 60);
+    }
+    this.elevatorSystem.setGameMinutes(this.gameMinutes);
+    this.elevatorSystem.update(dt);
+
+    if (this.staminaRegenCooldown > 0) {
+      this.staminaRegenCooldown = Math.max(0, this.staminaRegenCooldown - dt);
+    }
+
+    if (this.ridingCabinId) {
+      const cabin = this.elevatorSystem.getCabin(this.ridingCabinId);
+      if (cabin && this.navigator.location.mode === 'interior') {
+        const fl = Math.round(cabin.currentFloor);
+        if (fl !== this.navigator.location.floor && cabin.state === 'moving') {
+          this.navigator.location.floor = fl;
+        }
+      }
+    }
+
+    if (this.navigator.location.mode === 'overworld') {
+      this.updateOverworldMovement(dt);
+      this.updateAmbientNpcs(dt);
+      this.updateNightLighting();
+      this.drawGpsGuide();
+    } else {
+      this.updateInteriorMovement(dt);
+      this.drawInteriorDynamics(dt);
+      this.updateNightLighting(true);
+    }
+
+    this.detectNearbyInteraction();
+    this.updateHoldInputs(dt);
+
+    this.hudSyncTimer += dt;
+    if (this.hudSyncTimer >= 0.12) {
+      this.hudSyncTimer = 0;
+      this.emitHudSnapshot();
+    }
+
+    this.minimapTimer += dt;
+    if (this.minimapTimer >= 0.1) {
+      this.minimapTimer = 0;
+      this.renderMinimap();
+    }
+  }
+
+  private updateHoldInputs(dt: number): void {
+    this.holdRingGfx.clear();
+    const act = this.currentInteraction;
+    const primaryDown =
+      (this.keys.E.isDown || this.keys.SPACE.isDown) && !this.ridingCabinId && !this.interiorTransitionLock && !this.isUiBlocked();
+    const secondaryDown =
+      this.keys.Q.isDown && !this.ridingCabinId && !this.interiorTransitionLock && !this.isUiBlocked();
+
+    if (!act || act.kind === 'npc') {
+      this.holdPrimaryTime = 0;
+      this.holdPrimaryTriggered = false;
+      this.holdSecondaryTime = 0;
+      this.holdSecondaryTriggered = false;
+      return;
+    }
+
+    if (primaryDown) {
+      if (!this.holdPrimaryTriggered) {
+        this.holdPrimaryTime += dt;
+        const pct = Math.min(1, this.holdPrimaryTime / HOLD_DURATION);
+        this.drawHoldProgressRing(pct, 0xfacc15);
+        if (this.holdPrimaryTime >= HOLD_DURATION) {
+          this.holdPrimaryTriggered = true;
+          this.handlePrimaryAction();
+        }
+      }
+    } else {
+      this.holdPrimaryTime = 0;
+      this.holdPrimaryTriggered = false;
+    }
+
+    if (secondaryDown && act.kind === 'stair') {
+      if (!this.holdSecondaryTriggered) {
+        this.holdSecondaryTime += dt;
+        const pct = Math.min(1, this.holdSecondaryTime / HOLD_DURATION);
+        this.drawHoldProgressRing(pct, 0x38bdf8);
+        if (this.holdSecondaryTime >= HOLD_DURATION) {
+          this.holdSecondaryTriggered = true;
+          this.handleSecondaryAction();
+        }
+      }
+    } else {
+      this.holdSecondaryTime = 0;
+      this.holdSecondaryTriggered = false;
+    }
+  }
+
+  private drawHoldProgressRing(pct: number, color: number): void {
+    const cx = this.playerX;
+    const cy = this.playerY - 52;
+    const r = 13;
+    this.holdRingGfx.fillStyle(0x0f172a, 0.85);
+    this.holdRingGfx.fillCircle(cx, cy, r + 3);
+    this.holdRingGfx.lineStyle(2, 0x475569, 0.8);
+    this.holdRingGfx.strokeCircle(cx, cy, r);
+    this.holdRingGfx.lineStyle(4, color, 1);
+    this.holdRingGfx.beginPath();
+    this.holdRingGfx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2, false);
+    this.holdRingGfx.strokePath();
+  }
+
+  // Calm, grounded walking & jogging speeds (no hyper-speed!)
+  private getMovementInput(dt: number): { dx: number; dy: number; moving: boolean; sprinting: boolean } {
+    if (this.ridingCabinId || this.interiorTransitionLock || this.isUiBlocked()) {
+      return { dx: 0, dy: 0, moving: false, sprinting: false };
+    }
+    let vx = 0;
+    let vy = 0;
+    if (this.keys.W.isDown) vy -= 1;
+    if (this.keys.S.isDown) vy += 1;
+    if (this.keys.A.isDown) vx -= 1;
+    if (this.keys.D.isDown) vx += 1;
+
+    const moving = vx !== 0 || vy !== 0;
+    if (!moving) {
+      if (this.staminaRegenCooldown <= 0) {
+        this.stamina = Math.min(this.maxStamina, this.stamina + dt * 5.0);
+      }
+      return { dx: 0, dy: 0, moving: false, sprinting: false };
+    }
+
+    const len = Math.hypot(vx, vy);
+    vx /= len;
+    vy /= len;
+
+    if (Math.abs(vx) >= Math.abs(vy)) {
+      this.facingDir = vx > 0 ? 'right' : 'left';
+    } else {
+      this.facingDir = vy > 0 ? 'down' : 'up';
+    }
+
+    const sprinting = this.keys.SHIFT.isDown && this.stamina > 4;
+    if (sprinting) {
+      this.stamina = Math.max(0, this.stamina - dt * 8.5);
+    } else if (this.staminaRegenCooldown <= 0) {
+      this.stamina = Math.min(this.maxStamina, this.stamina + dt * 2.2);
+    }
+
+    // Realistic, comfortable walking & jogging speeds!
+    const baseSpeed = this.navigator.location.mode === 'overworld' ? 118 : 108;
+    const speed = sprinting ? baseSpeed * 1.42 : this.stamina < 15 ? baseSpeed * 0.78 : baseSpeed;
+    return { dx: vx * speed * dt, dy: vy * speed * dt, moving: true, sprinting };
+  }
+
+  private updatePlayerVisual(moving: boolean): void {
+    const frame = moving ? Math.floor(this.walkAnimTimer) % 4 : 0;
+    const key = `player_${this.facingDir}_${frame}`;
+    if (this.playerSprite.texture.key !== key) {
+      this.playerSprite.setTexture(key);
+    }
+    this.playerSprite.setScale(1.0);
+    this.playerSprite.setPosition(Math.round(this.playerX), Math.round(this.playerY));
+    this.playerSprite.setDepth(this.playerY);
+  }
+
+  private updateOverworldMovement(dt: number): void {
+    const { dx, dy, moving, sprinting } = this.getMovementInput(dt);
+    if (moving) {
+      const nextX = Phaser.Math.Clamp(this.playerX + dx, 24, this.mapData.meta.width - 24);
+      if (!this.collidesOverworld(nextX, this.playerY)) {
+        this.playerX = nextX;
+      }
+      const nextY = Phaser.Math.Clamp(this.playerY + dy, 24, this.mapData.meta.height - 24);
+      if (!this.collidesOverworld(this.playerX, nextY)) {
+        this.playerY = nextY;
+      }
+      this.walkAnimTimer += dt * (sprinting ? 8.2 : 5.6);
+    } else {
+      this.walkAnimTimer = 0;
+    }
+    this.updatePlayerVisual(moving);
+  }
+
+  private collidesOverworld(px: number, py: number): boolean {
+    const gx = Math.floor(px / this.gridCell);
+    const gy = Math.floor(py / this.gridCell);
+    const checked = new Set<number>();
+
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oy = -1; oy <= 1; oy++) {
+        const list = this.buildingGrid.get(`${gx + ox},${gy + oy}`);
+        if (!list) continue;
+        for (const b of list) {
+          if (checked.has(b.id)) continue;
+          checked.add(b.id);
+          const [minX, minY, maxX, maxY] = b.bounds;
+          if (
+            px + this.playerRadius < minX ||
+            px - this.playerRadius > maxX ||
+            py + this.playerRadius < minY ||
+            py - this.playerRadius > maxY
+          ) {
+            continue;
+          }
+          if (this.circleIntersectsPolygon(px, py, this.playerRadius, b.polygon)) {
+            return true;
+          }
+        }
+      }
+    }
+
+    for (const w of this.mapData.waters) {
+      if (this.circleIntersectsPolygon(px, py, this.playerRadius, w.polygon)) {
+        return true;
+      }
+    }
+
+    for (const f of this.mapData.fences ?? []) {
+      const dx = f.x2 - f.x1;
+      const dy = f.y2 - f.y1;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - f.x1) * dx + (py - f.y1) * dy) / len2)) : 0;
+      const d = Math.hypot(px - (f.x1 + t * dx), py - (f.y1 + t * dy));
+      if (d < this.playerRadius + 4) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private findSafeOverworldPos(x: number, y: number): Point2D {
+    if (!this.collidesOverworld(x, y)) return [x, y];
+    for (const r of [14, 26, 40, 56, 74, 96]) {
+      for (let a = 0; a < 360; a += 30) {
+        const rad = (a * Math.PI) / 180;
+        const cx = Phaser.Math.Clamp(x + Math.cos(rad) * r, 32, this.mapData.meta.width - 32);
+        const cy = Phaser.Math.Clamp(y + Math.sin(rad) * r, 32, this.mapData.meta.height - 32);
+        if (!this.collidesOverworld(cx, cy)) return [cx, cy];
+      }
+    }
+    return [x, y];
+  }
+
+  private circleIntersectsPolygon(cx: number, cy: number, r: number, poly: Point2D[]): boolean {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i];
+      const [xj, yj] = poly[j];
+      const intersect = yi > cy !== yj > cy && cx < ((xj - xi) * (cy - yi)) / (yj - yi + 1e-9) + xi;
+      if (intersect) inside = !inside;
+    }
+    if (inside) return true;
+
+    const r2 = r * r;
+    for (let i = 0; i < poly.length; i++) {
+      const [x1, y1] = poly[i];
+      const [x2, y2] = poly[(i + 1) % poly.length];
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, ((cx - x1) * dx + (cy - y1) * dy) / len2)) : 0;
+      const dist2 = (cx - (x1 + t * dx)) ** 2 + (cy - (y1 + t * dy)) ** 2;
+      if (dist2 < r2) return true;
+    }
+    return false;
+  }
+
+  private updateInteriorMovement(dt: number): void {
+    const layout = this.navigator.getCurrentFloorLayout();
+    const bDef = this.navigator.getCurrentBuilding();
+    if (!layout || !bDef) return;
+
+    const { dx, dy, moving, sprinting } = this.getMovementInput(dt);
+    const { w, h } = layout.bounds;
+
+    if (moving) {
+      const nextX = Phaser.Math.Clamp(this.playerX + dx, 24, w - 24);
+      if (!this.collidesInterior(nextX, this.playerY, layout, bDef.id)) {
+        this.playerX = nextX;
+      }
+      const nextY = Phaser.Math.Clamp(this.playerY + dy, 24, h - 24);
+      if (!this.collidesInterior(this.playerX, nextY, layout, bDef.id)) {
+        this.playerY = nextY;
+      }
+      this.walkAnimTimer += dt * (sprinting ? 8.2 : 5.6);
+    } else {
+      this.walkAnimTimer = 0;
+    }
+
+    this.updatePlayerVisual(moving);
+  }
+
+  private collidesInterior(px: number, py: number, layout: FloorLayout, buildingId: EnterableBuildingId): boolean {
+    const r = this.playerRadius;
+    const hitRect = (rect: Rect) =>
+      px + r > rect.x && px - r < rect.x + rect.w && py + r > rect.y && py - r < rect.y + rect.h;
+
+    for (const wall of layout.walls) {
+      if (hitRect(wall)) return true;
+    }
+    for (const door of layout.doors) {
+      const st = this.doorStates.get(door.id);
+      const progress = st ? st.progress : door.initiallyOpen ? 1 : 0;
+      if (progress < 0.65 && hitRect({ x: door.x, y: door.y, w: door.w, h: door.h })) {
+        return true;
+      }
+    }
+    if (buildingId === 'tqb' && layout.floor === 1 && !this.tqbQrUnlocked) {
+      if (hitRect({ x: 435, y: 112, w: 110, h: 18 })) return true;
+    }
+    for (const prop of layout.props) {
+      if (prop.kind === 'billiard_table') {
+        if (hitRect({ x: prop.x + 4, y: prop.y + 4, w: prop.w - 8, h: Math.max(prop.h, 64) })) return true;
+      } else if (prop.kind !== 'balcony' && prop.kind !== 'guard_qr' && hitRect(prop)) {
+        return true;
+      }
+    }
+    for (const dec of layout.decorations) {
+      if (dec.kind === 'billiard_table' && hitRect({ x: dec.x + 4, y: dec.y + 4, w: 96, h: 64 })) {
+        return true;
+      }
+      if (dec.kind === 'vending' && hitRect({ x: dec.x + 4, y: dec.y + 6, w: 28, h: 38 })) {
+        return true;
+      }
+      if (
+        (dec.kind === 'cafe_counter' || dec.kind === 'canteen_counter' || dec.kind === 'mixue_counter') &&
+        hitRect({ x: dec.x + 4, y: dec.y + 8, w: 136, h: 36 })
+      ) {
+        return true;
+      }
+      if (dec.kind === 'bakery_case' && hitRect({ x: dec.x + 4, y: dec.y + 6, w: 108, h: 36 })) return true;
+      if (dec.kind === 'book_island' && hitRect({ x: dec.x + 6, y: dec.y + 6, w: 76, h: 34 })) return true;
+      if (dec.kind === 'shelf_retail' && hitRect({ x: dec.x + 6, y: dec.y + 6, w: 80, h: 34 })) return true;
+      if (dec.kind === 'checkout' && hitRect({ x: dec.x + 6, y: dec.y + 8, w: 80, h: 28 })) return true;
+      if (dec.kind === 'server_rack' && hitRect({ x: dec.x + 4, y: dec.y + 6, w: 40, h: 52 })) return true;
+      if (dec.kind === 'lab_bench' && hitRect({ x: dec.x + 6, y: dec.y + 8, w: 116, h: 30 })) return true;
+      if (dec.kind === 'hospital_bed' && hitRect({ x: dec.x + 8, y: dec.y + 8, w: 42, h: 54 })) return true;
+      if (dec.kind === 'photocopier' && hitRect({ x: dec.x + 6, y: dec.y + 6, w: 44, h: 38 })) return true;
+      if (dec.kind === 'stage_podium' && hitRect({ x: dec.x + 6, y: dec.y + 8, w: 138, h: 38 })) return true;
+      if (dec.kind === 'cafe_table' && hitRect({ x: dec.x + 6, y: dec.y + 8, w: 42, h: 28 })) return true;
+      if (dec.kind === 'canteen_table' && hitRect({ x: dec.x + 8, y: dec.y + 8, w: 68, h: 26 })) return true;
+    }
+    return false;
+  }
+
+  private updateAmbientNpcs(dt: number): void {
+    const fg = this.guardFlashlight;
+    fg.clear();
+
+    const h = Math.floor(this.gameMinutes / 60) % 24;
+    const isNight = h >= 18 || h < 6;
+
+    for (const npc of this.npcs) {
+      npc.animTimer += dt * 4.8;
+      if (npc.patrolAxis === 'x') {
+        npc.x += npc.vx * dt;
+        if (Math.abs(npc.x - npc.patrolOrigin[0]) > npc.patrolRange) npc.vx *= -1;
+      } else {
+        npc.y += npc.vy * dt;
+        if (Math.abs(npc.y - npc.patrolOrigin[1]) > npc.patrolRange) npc.vy *= -1;
+      }
+
+      if (npc.sprite) {
+        const dir =
+          npc.patrolAxis === 'x'
+            ? npc.vx >= 0
+              ? 'right'
+              : 'left'
+            : npc.vy >= 0
+              ? 'down'
+              : 'up';
+        const frame = Math.floor(npc.animTimer) % 4;
+        const key = `walker_${npc.variant}_${dir}_${frame}`;
+        if (npc.sprite.texture.key !== key) npc.sprite.setTexture(key);
+        npc.sprite.setPosition(Math.round(npc.x), Math.round(npc.y));
+        npc.sprite.setDepth(npc.y);
+      }
+
+      if (npc.label === 'Bảo vệ B9' && isNight) {
+        const dir = npc.vx >= 0 ? 0 : Math.PI;
+        fg.fillStyle(0xfef08a, 0.26);
+        fg.beginPath();
+        fg.moveTo(npc.x, npc.y - 10);
+        fg.arc(npc.x, npc.y - 10, 155, dir - 0.36, dir + 0.36, false);
+        fg.closePath();
+        fg.fillPath();
+      }
+    }
+  }
+
+  private updateNightLighting(inside = false): void {
+    const h = (this.gameMinutes / 60) % 24;
+    let alpha = 0;
+    let color = 0x081024;
+    if (h >= 17 && h < 19) {
+      color = 0x9a3412;
+      alpha = inside ? 0.04 : ((h - 17) / 2) * 0.16;
+    } else if (h >= 19 || h < 5.5) {
+      color = 0x060b1c;
+      alpha = inside ? 0.06 : 0.42;
+    } else if (h >= 5.5 && h < 7) {
+      color = 0x1e293b;
+      alpha = inside ? 0.02 : (1 - (h - 5.5) / 1.5) * 0.25;
+    }
+    this.nightOverlay.setFillStyle(color, alpha);
+
+    // Warm Hanoi streetlamp pools at dusk & night!
+    this.lampGlowGfx.clear();
+    if (!inside && (h >= 17.5 || h < 6.2)) {
+      const glowAlpha = h >= 19 || h < 5.5 ? 0.22 : 0.12;
+      const cam = this.cameras.main.worldView;
+      for (const [lx, ly] of this.lampCoords) {
+        if (lx < cam.x - 140 || lx > cam.right + 140 || ly < cam.y - 140 || ly > cam.bottom + 140) continue;
+        this.lampGlowGfx.fillStyle(0xfde68a, glowAlpha * 0.55);
+        this.lampGlowGfx.fillCircle(lx, ly - 24, 72);
+        this.lampGlowGfx.fillStyle(0xfef3c7, glowAlpha);
+        this.lampGlowGfx.fillCircle(lx, ly - 32, 34);
+      }
+    }
+  }
+
+  private drawGpsGuide(): void {
+    this.gpsGraphic.clear();
+    if (!this.gpsTarget) return;
+    this.gpsGraphic.lineStyle(5, 0xfacc15, 0.88);
+    this.strokeDashedPath(this.gpsGraphic, [[this.playerX, this.playerY], [this.gpsTarget.x, this.gpsTarget.y]], 22, 14);
+    this.gpsGraphic.fillStyle(0xfacc15, 0.95);
+    this.gpsGraphic.fillCircle(this.gpsTarget.x, this.gpsTarget.y, 12);
+  }
+
+  // =========================================================================
+  // INTERACTIONS (TAP [E] FOR NPCs, HOLD [E]/[Q] FOR DOORS/ELEVATORS/STAIRS)
+  // =========================================================================
+  private detectNearbyInteraction(): void {
+    if (this.isTalking) {
+      this.callbacks?.onPromptChange(null);
+      this.proximityTag.setVisible(false);
+      return;
+    }
+    let found: ActiveInteraction | null = null;
+
+    if (this.navigator.location.mode === 'overworld') {
+      for (const npc of this.outdoorStoryNpcs) {
+        if (Math.hypot(this.playerX - npc.x, this.playerY - npc.y) < 56) {
+          found = {
+            kind: 'npc',
+            label: npc.name,
+            prompt: `[E] Nói chuyện với ${npc.name} (${npc.role})`,
+            npc,
+          };
+          break;
+        }
+      }
+
+      if (!found) {
+        let bestBld: { d: number; b: BuildingFeature } | null = null;
+        for (const b of this.mapData.buildings) {
+          if (!b.enterableId || !b.entrance) continue;
+          const d = Math.hypot(this.playerX - b.entrance[0], this.playerY - b.entrance[1]);
+          if (d < 68 && (!bestBld || d < bestBld.d)) {
+            bestBld = { d, b };
+          }
+        }
+        if (bestBld) {
+          const b = bestBld.b;
+          const def = getBuildingInterior(b.enterableId!);
+          found = {
+            kind: 'enter_building',
+            label: b.name,
+            prompt: `[Giữ E] Vào ${b.name} (${def.maxFloor}F)  •  [I] Ảnh & Thông tin`,
+            buildingId: b.enterableId,
+            entranceId: b.entranceId,
+            buildingFeature: b,
+          };
+          // Show crisp floating shop/building nameplate right above doorway
+          this.proximityTag.setText(`${b.name} (${def.maxFloor}F)`);
+          this.proximityTag.setPosition(Math.round(b.entrance![0]), Math.round(b.entrance![1] - 42));
+          this.proximityTag.setVisible(true);
+        } else {
+          this.proximityTag.setVisible(false);
+        }
+      } else {
+        this.proximityTag.setVisible(false);
+      }
+
+      if (!found) {
+        for (const lm of this.mapData.landmarks) {
+          const d = Math.hypot(this.playerX - lm.x, this.playerY - lm.y);
+          if (d < 72) {
+            found = {
+              kind: 'landmark',
+              label: lm.name,
+              prompt:
+                lm.kind === 'fence'
+                  ? `[C] Trèo rào đêm  •  [Giữ E] Thông tin: ${lm.name}`
+                  : `[Giữ E / I] Xem ảnh thực tế & thông tin: ${lm.name}`,
+              landmarkId: lm.id,
+              landmarkMsg: `${lm.name}: ${lm.description}`,
+            };
+            break;
+          }
+        }
+      }
+    } else {
+      this.proximityTag.setVisible(false);
+      const layout = this.navigator.getCurrentFloorLayout();
+      if (layout) {
+        for (const ex of layout.exits) {
+          if (this.nearRect(ex.x, ex.y, ex.w, ex.h, 30)) {
+            found = {
+              kind: 'exit',
+              label: ex.label,
+              prompt: `[Giữ E] Mở cửa ra ngoài — ${ex.label}`,
+              exit: ex,
+            };
+            break;
+          }
+        }
+        if (!found) {
+          for (const npc of layout.npcs) {
+            if (Math.hypot(this.playerX - npc.x, this.playerY - npc.y) < 54) {
+              found = {
+                kind: 'npc',
+                label: npc.name,
+                prompt: `[E] Nói chuyện với ${npc.name} (${npc.role})`,
+                npc,
+              };
+              break;
+            }
+          }
+        }
+        if (!found) {
+          for (const el of layout.elevators) {
+            if (this.nearRect(el.x, el.y, el.w, el.h, 34)) {
+              const cabin = this.elevatorSystem.getCabin(el.cabinId);
+              const isOpen = cabin && Math.round(cabin.currentFloor) === layout.floor && cabin.doorProgress > 0.65;
+              found = {
+                kind: 'elevator',
+                label: el.label,
+                prompt: isOpen
+                  ? `[Giữ E] Bước vào ${el.label} (Đang mở cửa!)`
+                  : `[Giữ E] Bấm gọi ${el.label} (Hiện ở Tầng ${cabin ? Math.round(cabin.currentFloor) : '?'})`,
+                elevator: el,
+              };
+              break;
+            }
+          }
+        }
+        if (!found) {
+          for (const door of layout.doors) {
+            if (this.nearRect(door.x, door.y, door.w, door.h, 30)) {
+              const st = this.doorStates.get(door.id);
+              const isOpen = st?.isOpen ?? false;
+              found = {
+                kind: 'door',
+                label: door.label,
+                prompt: isOpen ? `[Giữ E] Đóng ${door.label}` : `[Giữ E] Mở ${door.label}`,
+                door,
+              };
+              break;
+            }
+          }
+        }
+        if (!found) {
+          for (const st of layout.stairwells) {
+            if (this.nearRect(st.x, st.y, st.w, st.h, 16)) {
+              const canUp = layout.floor < st.maxFloor;
+              const canDown = layout.floor > st.minFloor;
+              const parts: string[] = [];
+              if (canUp) parts.push(`[Giữ E] Lên Tầng ${layout.floor + 1} (-4 Thể lực)`);
+              if (canDown) parts.push(`[Giữ Q] Xuống Tầng ${layout.floor - 1}`);
+              found = {
+                kind: 'stair',
+                label: st.label,
+                prompt: `${st.label}: ${parts.join('  |  ')}`,
+                stair: st,
+              };
+              break;
+            }
+          }
+        }
+        if (!found) {
+          for (const p of layout.props) {
+            if (this.nearRect(p.x, p.y, p.w, p.h, 28)) {
+              found = {
+                kind: 'prop',
+                label: p.label,
+                prompt:
+                  p.requiresQrGate && !this.tqbQrUnlocked
+                    ? `[Giữ E] Quét QR eHUST mở cổng  |  [C] Lén lách cổng`
+                    : p.kind === 'billiard_table'
+                      ? `🎱 [E / Giữ E] Chơi 8-Ball Pool — ${p.label}`
+                      : `[Giữ E] Tương tác: ${p.label}`,
+                prop: p,
+              };
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    this.currentInteraction = found;
+    this.callbacks?.onPromptChange(found ? found.prompt : null);
+  }
+
+  private nearRect(rx: number, ry: number, rw: number, rh: number, pad: number): boolean {
+    return (
+      this.playerX >= rx - pad &&
+      this.playerX <= rx + rw + pad &&
+      this.playerY >= ry - pad &&
+      this.playerY <= ry + rh + pad
+    );
+  }
+
+  private startDialogue(npc: NpcDef): void {
+    this.isTalking = true;
+    this.callbacks?.onOpenDialogue(npc);
+  }
+
+  public endDialogue(): void {
+    this.isTalking = false;
+  }
+
+  public applyDialogueChoice(choice: DialogueChoice): void {
+    if (choice.moneyDelta) this.money = Math.max(0, this.money + choice.moneyDelta);
+    if (choice.staminaDelta) {
+      this.stamina = Phaser.Math.Clamp(this.stamina + choice.staminaDelta, 0, this.maxStamina);
+    }
+    if (choice.knowledgeDelta) this.knowledge += choice.knowledgeDelta;
+    if (choice.drlDelta) this.drl += choice.drlDelta;
+    if (choice.alertDelta) {
+      this.alertStars = Math.min(5, this.alertStars + choice.alertDelta);
+    }
+    if (choice.action === 'unlock_tqb_qr') {
+      this.tqbQrUnlocked = true;
+      this.callbacks?.onToast(
+        choice.alertDelta ? 'Lách qua cổng TQB không quét thẻ! (+1★ Kỷ luật)' : 'Đã chào bác bảo vệ & quét mã QR eHUST thành công!',
+        choice.alertDelta ? 'warn' : 'success'
+      );
+    } else if (choice.action === 'open_map') {
+      this.endDialogue();
+      this.callbacks?.onOpenFullMap();
+    }
+    this.emitHudSnapshot();
+  }
+
+  private handlePrimaryAction(): void {
+    const act = this.currentInteraction;
+    if (!act) return;
+
+    if (act.kind === 'enter_building' && act.buildingId) {
+      this.enterBuilding(act.buildingId, act.entranceId);
+      return;
+    }
+
+    if (act.kind === 'door' && act.door) {
+      const cur = this.doorStates.get(act.door.id) ?? { isOpen: false, progress: 0 };
+      cur.isOpen = !cur.isOpen;
+      this.doorStates.set(act.door.id, cur);
+      this.callbacks?.onToast(cur.isOpen ? `Đã mở ${act.door.label}.` : `Đã đóng ${act.door.label}.`, 'info');
+      return;
+    }
+
+    if (act.kind === 'exit' && act.exit) {
+      const res = this.navigator.tryExitToOverworld(act.exit);
+      if (!res.ok || !res.overworldSpawn) {
+        this.callbacks?.onToast(res.reason ?? 'Chỉ có thể ra ngoài từ Tầng 1!', 'warn');
+        return;
+      }
+      this.exitToOverworld(res.overworldSpawn, act.exit.label);
+      return;
+    }
+
+    if (act.kind === 'stair' && act.stair) {
+      this.climbStairs(act.stair, 1);
+      return;
+    }
+
+    if (act.kind === 'elevator' && act.elevator) {
+      const layout = this.navigator.getCurrentFloorLayout();
+      if (!layout) return;
+      const cabin = this.elevatorSystem.getCabin(act.elevator.cabinId);
+      if (!cabin) return;
+
+      const isOpenHere = Math.round(cabin.currentFloor) === layout.floor && cabin.doorProgress > 0.65;
+      if (isOpenHere) {
+        this.ridingCabinId = cabin.cabinId;
+        this.elevatorSystem.startBoardingClose(cabin.cabinId);
+        this.callbacks?.onOpenElevator(cabin);
+      } else {
+        this.elevatorSystem.callElevator(cabin.cabinId, layout.floor);
+        this.callbacks?.onToast(
+          `Đã bấm gọi ${cabin.label} đến Tầng ${layout.floor}${this.elevatorSystem.getIsRushHour() ? ' (Giờ cao điểm, thang hơi chậm!)' : ''}.`,
+          'info'
+        );
+      }
+      return;
+    }
+
+    if (act.kind === 'prop' && act.prop) {
+      if (act.prop.kind === 'billiard_table') {
+        this.openPoolForProp(act.prop);
+        return;
+      }
+      if (act.prop.requiresQrGate && !this.tqbQrUnlocked) {
+        this.callbacks?.onOpenQrGate();
+        return;
+      }
+      if (act.prop.staminaDelta) {
+        this.stamina = Phaser.Math.Clamp(this.stamina + act.prop.staminaDelta, 0, this.maxStamina);
+      }
+      this.callbacks?.onToast(act.prop.message, 'info');
+      this.emitHudSnapshot();
+      return;
+    }
+
+    if (act.kind === 'landmark') {
+      if (act.landmarkId) {
+        const lm = this.mapData.landmarks.find((l) => l.id === act.landmarkId);
+        if (lm) {
+          this.callbacks?.onOpenPlaceInfo(getPlaceInfoForLandmark(lm));
+          return;
+        }
+      }
+      if (act.landmarkMsg) this.callbacks?.onToast(act.landmarkMsg, 'info');
+    }
+  }
+
+  public openActivePlaceInfo(): void {
+    const act = this.currentInteraction;
+    if (act?.kind === 'landmark' && act.landmarkId) {
+      const lm = this.mapData.landmarks.find((l) => l.id === act.landmarkId);
+      if (lm) {
+        this.callbacks?.onOpenPlaceInfo(getPlaceInfoForLandmark(lm));
+        return;
+      }
+    }
+    if (act?.kind === 'enter_building' && act.buildingFeature) {
+      this.callbacks?.onOpenPlaceInfo(getPlaceInfoForBuilding(act.buildingFeature));
+      return;
+    }
+    if (this.navigator.location.mode === 'interior' && this.navigator.location.buildingId) {
+      this.openInfoForBuildingId(this.navigator.location.buildingId);
+      return;
+    }
+    let bestLm: { d: number; item: (typeof MAP_DATA.landmarks)[number] } | null = null;
+    for (const lm of this.mapData.landmarks) {
+      const d = Math.hypot(this.playerX - lm.x, this.playerY - lm.y);
+      if (d < 260 && (!bestLm || d < bestLm.d)) bestLm = { d, item: lm };
+    }
+    let bestBld: { d: number; item: BuildingFeature } | null = null;
+    for (const b of this.mapData.buildings) {
+      if (!b.name) continue;
+      const d = Math.hypot(this.playerX - b.center[0], this.playerY - b.center[1]);
+      if (d < 260 && (!bestBld || d < bestBld.d)) bestBld = { d, item: b };
+    }
+    if (bestLm && (!bestBld || bestLm.d <= bestBld.d)) {
+      this.callbacks?.onOpenPlaceInfo(getPlaceInfoForLandmark(bestLm.item));
+    } else if (bestBld) {
+      this.callbacks?.onOpenPlaceInfo(getPlaceInfoForBuilding(bestBld.item));
+    } else {
+      this.callbacks?.onToast('Hãy lại gần cổng, bia đá hoặc tòa nhà để xem ảnh thực tế [Giữ E / I].', 'info');
+    }
+  }
+
+  public openInfoForBuildingId(buildingId: string): void {
+    const b = this.mapData.buildings.find((item) => item.enterableId === buildingId || String(item.id) === buildingId);
+    if (b) {
+      this.callbacks?.onOpenPlaceInfo(getPlaceInfoForBuilding(b));
+    }
+  }
+
+  public enterBuildingFromUi(buildingId: string, entranceId?: string): void {
+    if (this.navigator.location.mode === 'overworld') {
+      const b = this.mapData.buildings.find((item) => item.enterableId === buildingId);
+      if (b?.entrance) {
+        this.playerX = b.entrance[0];
+        this.playerY = b.entrance[1];
+      }
+      this.enterBuilding(buildingId, entranceId ?? b?.entranceId);
+    }
+  }
+
+  private handleSecondaryAction(): void {
+    const act = this.currentInteraction;
+    if (act?.kind === 'stair' && act.stair) {
+      this.climbStairs(act.stair, -1);
+    }
+  }
+
+  private handleClimbOrSneakAction(): void {
+    if (this.isTalking) return;
+    const act = this.currentInteraction;
+    if (act?.kind === 'prop' && act.prop?.requiresQrGate && !this.tqbQrUnlocked) {
+      this.tqbQrUnlocked = true;
+      this.alertStars = Math.min(5, this.alertStars + 1);
+      this.callbacks?.onToast('Bạn lén lách qua cổng TQB mà không chào bảo vệ! (+1★ Kỷ luật)', 'warn');
+      this.emitHudSnapshot();
+      return;
+    }
+    if (act?.kind === 'landmark' && (act.landmarkId === 'fence_b9' || act.label.includes('song sắt') || act.label.includes('Hàng rào'))) {
+      const fenceLm = this.mapData.landmarks.find((l) => l.id === 'fence_b9');
+      const gapX = fenceLm?.x ?? this.playerX;
+      const gapY = fenceLm?.y ?? 792;
+      const targetY = this.playerY < gapY ? gapY + 34 : gapY - 34;
+      const [sx, sy] = this.findSafeOverworldPos(gapX, targetY);
+      this.playerX = sx;
+      this.playerY = sy;
+      this.updatePlayerVisual(false);
+
+      const h = Math.floor(this.gameMinutes / 60) % 24;
+      if (h >= 23 || h < 5) {
+        const guard = this.npcs.find((n) => n.label === 'Bảo vệ B9');
+        const facingHole = guard
+          ? (guard.vx >= 0 && guard.x < gapX && gapX - guard.x < 155) ||
+            (guard.vx < 0 && guard.x > gapX && guard.x - gapX < 155)
+          : false;
+        if (facingHole) {
+          this.alertStars = Math.min(5, this.alertStars + 1);
+          this.callbacks?.onToast('Đèn pin bảo vệ rọi trúng khi chui qua lỗ hổng song sắt B9! (+1★ Kỷ luật)', 'warn');
+          this.emitHudSnapshot();
+        } else {
+          this.callbacks?.onToast('Lách qua lỗ hổng song sắt KTX B9 thành công (đúng lúc bảo vệ quay đèn đi)!', 'success');
+        }
+      } else {
+        this.callbacks?.onToast('Đã chui qua khe song sắt KTX B9! (Ban đêm 23h cần canh đèn pin bảo vệ)', 'info');
+      }
+    }
+  }
+
+  private climbStairs(stair: StairwellDef, delta: 1 | -1): void {
+    if (delta > 0 && this.stamina < 4) {
+      this.callbacks?.onToast('Hết thể lực để leo thang bộ! Hãy nghỉ một lát hoặc đi thang máy.', 'warn');
+      return;
+    }
+    const res = this.navigator.useStairs(stair, delta);
+    if (!res.ok || !res.spawn || !res.newFloor) {
+      this.callbacks?.onToast(res.reason ?? 'Không thể đi hướng này.', 'warn');
+      return;
+    }
+
+    this.stamina = Math.max(0, this.stamina - res.staminaCost);
+    if (res.staminaCost > 0) this.staminaRegenCooldown = 2.0;
+    this.interiorTransitionLock = true;
+    this.cameras.main.fadeOut(140, 10, 14, 24);
+    this.time.delayedCall(150, () => {
+      this.playerX = res.spawn![0];
+      this.playerY = res.spawn![1];
+      this.updatePlayerVisual(false);
+      this.rebuildInteriorGraphics();
+      this.cameras.main.fadeIn(140, 10, 14, 24);
+      this.interiorTransitionLock = false;
+      this.emitHudSnapshot();
+      const layout = this.navigator.getCurrentFloorLayout();
+      const costText = res.staminaCost > 0 ? ` (-${res.staminaCost} Thể lực)` : '';
+      this.callbacks?.onToast(
+        `${delta > 0 ? '▲ Leo lên' : '▼ Đi xuống'} ${layout?.title ?? `Tầng ${res.newFloor}`}${costText}`,
+        'success'
+      );
+    });
+  }
+
+  public enterBuilding(buildingId: EnterableBuildingId, entranceId?: string): void {
+    this.overworldSavedPos = [this.playerX, this.playerY];
+    this.interiorTransitionLock = true;
+    this.cameras.main.fadeOut(150, 10, 14, 24);
+    this.time.delayedCall(160, () => {
+      const entered = this.navigator.enterBuilding(buildingId, entranceId);
+      if (entered.def.hasElevators) {
+        this.elevatorSystem.ensureBuildingElevators(entered.def.id, entered.def.maxFloor, entered.def.shortName);
+      }
+      this.setOverworldVisible(false);
+      this.interiorContainer.setVisible(true);
+      this.playerX = entered.spawn[0];
+      this.playerY = entered.spawn[1];
+      this.facingDir = 'down';
+      this.updatePlayerVisual(false);
+      this.rebuildInteriorGraphics();
+      this.cameras.main.fadeIn(150, 10, 14, 24);
+      this.interiorTransitionLock = false;
+      this.emitHudSnapshot();
+      this.callbacks?.onToast(`Đã mở cửa vào ${entered.def.name} — ${entered.layout.title}`, 'info');
+    });
+  }
+
+  public exitToOverworld(spawn: Point2D, exitLabel: string): void {
+    this.interiorTransitionLock = true;
+    this.cameras.main.fadeOut(150, 10, 14, 24);
+    this.time.delayedCall(160, () => {
+      this.interiorContainer.setVisible(false);
+      this.setOverworldVisible(true);
+      const [sx, sy] = this.findSafeOverworldPos(spawn[0], spawn[1]);
+      this.playerX = sx;
+      this.playerY = sy;
+      this.facingDir = 'down';
+      this.updatePlayerVisual(false);
+      this.cameras.main.setBounds(0, 0, this.mapData.meta.width, this.mapData.meta.height);
+      this.cameras.main.setZoom(this.gameplayZoom);
+      this.cameras.main.fadeIn(150, 10, 14, 24);
+      this.interiorTransitionLock = false;
+      this.emitHudSnapshot();
+      this.callbacks?.onToast(`Đã ra khỏi tòa nhà qua ${exitLabel}.`, 'info');
+    });
+  }
+
+  // =========================================================================
+  // MINIMAP-ONLY ZOOM & EXTERNAL HUD ACTIONS
+  // =========================================================================
+  public zoomMinimapBy(factor: number): number {
+    this.minimapZoom = Phaser.Math.Clamp(this.minimapZoom * factor, 0.055, 0.28);
+    this.renderMinimap();
+    return this.minimapZoom;
+  }
+
+  public getMinimapZoomPct(): number {
+    return Math.round((this.minimapZoom / 0.11) * 100);
+  }
+
+  public selectElevatorDestination(cabinId: string, floor: number): void {
+    this.elevatorSystem.callElevator(cabinId, floor);
+  }
+
+  public stepOutOfElevator(cabinId: string): void {
+    const cabin = this.elevatorSystem.getCabin(cabinId);
+    if (!cabin) {
+      this.ridingCabinId = null;
+      return;
+    }
+    const targetFloor = Math.round(cabin.currentFloor);
+    const res = this.navigator.exitViaElevator(cabinId, targetFloor);
+    this.ridingCabinId = null;
+    if (res.ok && res.spawn) {
+      this.playerX = res.spawn[0];
+      this.playerY = res.spawn[1];
+      this.updatePlayerVisual(false);
+      this.rebuildInteriorGraphics();
+      this.emitHudSnapshot();
+      this.callbacks?.onToast(`Bước ra khỏi thang máy tại Tầng ${targetFloor}.`, 'success');
+    }
+  }
+
+  public unlockTqbQrGate(): void {
+    this.tqbQrUnlocked = true;
+    this.callbacks?.onToast('Đã chào bác bảo vệ & quét mã QR eHUST thành công! Cổng Thư viện TQB đã mở.', 'success');
+    this.emitHudSnapshot();
+  }
+
+  public setGameTimePreset(hour: number, minute: number): void {
+    this.gameMinutes = hour * 60 + minute;
+    this.elevatorSystem.setGameMinutes(this.gameMinutes);
+    this.emitHudSnapshot();
+  }
+
+  public setGpsTarget(target: { name: string; x: number; y: number } | null): void {
+    this.gpsTarget = target;
+    this.emitHudSnapshot();
+  }
+
+  public fastTravelTo(x: number, y: number, label: string): void {
+    if (this.navigator.location.mode === 'interior') {
+      this.navigator.location = { mode: 'overworld', buildingId: null, floor: 1 };
+      this.interiorContainer.setVisible(false);
+      this.setOverworldVisible(true);
+      this.cameras.main.setBounds(0, 0, this.mapData.meta.width, this.mapData.meta.height);
+      this.cameras.main.setZoom(this.gameplayZoom);
+    }
+    const [sx, sy] = this.findSafeOverworldPos(x, y);
+    this.playerX = sx;
+    this.playerY = sy;
+    this.updatePlayerVisual(false);
+    this.emitHudSnapshot();
+    this.callbacks?.onToast(`Đi nhanh tới ${label}.`, 'info');
+  }
+
+  public getElevatorCabin(cabinId: string): ElevatorCabinState | undefined {
+    return this.elevatorSystem.getCabin(cabinId);
+  }
+
+  private openPoolForProp(prop: InteractableProp): void {
+    const floor = this.navigator.location.floor;
+    const isStakesFloor = this.navigator.location.buildingId === 'phu_ky' && floor === 2;
+    this.callbacks?.onOpenPoolGame({
+      tableId: prop.id,
+      tableLabel: prop.label,
+      isStakesFloor,
+      opponentName: isStakesFloor ? 'Hùng "Rồng"' : 'Bạn phòng B9',
+    });
+  }
+
+  public finishPoolMatch(outcome: 'win' | 'lose', isStakesFloor: boolean): void {
+    this.stamina = Math.max(0, this.stamina - 5);
+    if (outcome === 'win') {
+      const reward = isStakesFloor ? 100000 : 50000;
+      this.money += reward;
+      this.drl = Math.min(100, this.drl + (isStakesFloor ? 0 : 1));
+      this.callbacks?.onToast(
+        isStakesFloor
+          ? `🎱 Thắng kèo Tầng 2 Phú Kỳ! Nhận +${reward.toLocaleString('vi-VN')}đ.`
+          : `🎱 Thắng bạn cùng phòng! Nhận +${reward.toLocaleString('vi-VN')}đ tiền cà phê (+1 ĐRL).`,
+        'success'
+      );
+    } else if (isStakesFloor) {
+      const loss = Math.min(this.money, 50000);
+      this.money -= loss;
+      this.callbacks?.onToast(
+        `🎱 Thua kèo Bi-a Độ Tầng 2 (-${loss.toLocaleString('vi-VN')}đ). Gỡ lại hoặc hỏi thăm bạn phòng nhé!`,
+        'warn'
+      );
+    } else {
+      this.callbacks?.onToast('🎱 Thua nhẹ ván giao hữu! Bấm Chơi lại nếu muốn phục thù.', 'info');
+    }
+    this.emitHudSnapshot();
+  }
+
+  private resolveCurrentZoneName(px: number, py: number): string {
+    for (const z of this.mapData.zones ?? []) {
+      if (px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.h) {
+        return z.name;
+      }
+    }
+    return 'Khuôn viên ĐH Bách khoa Hà Nội';
+  }
+
+  private emitHudSnapshot(): void {
+    const bDef = this.navigator.getCurrentBuilding();
+    const layout = this.navigator.getCurrentFloorLayout();
+    const cabins = bDef ? this.elevatorSystem.getCabinsForBuilding(bDef.id) : [];
+    const wx = this.navigator.location.mode === 'overworld' ? this.playerX : this.overworldSavedPos[0];
+    const wy = this.navigator.location.mode === 'overworld' ? this.playerY : this.overworldSavedPos[1];
+
+    this.callbacks?.onStateChange({
+      mode: this.navigator.location.mode,
+      buildingId: this.navigator.location.buildingId,
+      buildingName: bDef?.name ?? 'ĐH Bách khoa Hà Nội',
+      zoneName: this.resolveCurrentZoneName(wx, wy),
+      floor: this.navigator.location.floor,
+      maxFloor: bDef?.maxFloor ?? 1,
+      floorTitle: layout?.title ?? 'Ngoài trời',
+      floorSubtitle: layout?.subtitle ?? 'Phố xá & Khuôn viên HUST',
+      skybridgeTag: layout?.skybridgeTag,
+      money: this.money,
+      stamina: this.stamina,
+      maxStamina: this.maxStamina,
+      knowledge: this.knowledge,
+      drl: this.drl,
+      gameMinutes: this.gameMinutes,
+      isRushHour: this.elevatorSystem.getIsRushHour(),
+      tqbQrUnlocked: this.tqbQrUnlocked,
+      alertStars: this.alertStars,
+      playerX: wx,
+      playerY: wy,
+      gpsTarget: this.gpsTarget,
+      elevators: cabins.map((c) => ({ ...c })),
+    });
+  }
+
+  // =========================================================================
+  // LIVE MINIMAP RENDERER (Supports Minimap-Only Zoom!)
+  // =========================================================================
+  private renderMinimap(): void {
+    const canvas = this.callbacks?.getMinimapCanvas();
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const cw = canvas.width;
+    const ch = canvas.height;
+    ctx.clearRect(0, 0, cw, ch);
+
+    if (this.navigator.location.mode === 'interior') {
+      const layout = this.navigator.getCurrentFloorLayout();
+      if (!layout) return;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, cw, ch);
+
+      const scale = Math.min((cw - 16) / layout.bounds.w, (ch - 16) / layout.bounds.h);
+      const ox = (cw - layout.bounds.w * scale) / 2;
+      const oy = (ch - layout.bounds.h * scale) / 2;
+
+      for (const r of layout.rooms) {
+        ctx.fillStyle = r.kind === 'skybridge' ? '#38bdf8' : '#334155';
+        ctx.fillRect(ox + r.x * scale, oy + r.y * scale, r.w * scale, r.h * scale);
+      }
+      for (const d of layout.doors) {
+        const st = this.doorStates.get(d.id);
+        ctx.fillStyle = st?.isOpen ? '#4ade80' : '#f97316';
+        ctx.fillRect(ox + d.x * scale, oy + d.y * scale, Math.max(4, d.w * scale), Math.max(4, d.h * scale));
+      }
+      for (const st of layout.stairwells) {
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(ox + st.x * scale, oy + st.y * scale, st.w * scale, st.h * scale);
+      }
+      for (const el of layout.elevators) {
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(ox + el.x * scale, oy + el.y * scale, el.w * scale, el.h * scale);
+      }
+      for (const ex of layout.exits) {
+        ctx.fillStyle = '#4ade80';
+        ctx.fillRect(ox + ex.x * scale, oy + ex.y * scale, ex.w * scale, ex.h * scale);
+      }
+      for (const npc of layout.npcs) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(ox + npc.x * scale - 2, oy + npc.y * scale - 2, 4, 4);
+      }
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(ox + this.playerX * scale, oy + this.playerY * scale, 4, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    // Overworld Minimap (clean dark urban cartography)
+    ctx.fillStyle = '#1b2824';
+    ctx.fillRect(0, 0, cw, ch);
+
+    ctx.save();
+    ctx.translate(cw / 2, ch / 2);
+    ctx.scale(this.minimapZoom, this.minimapZoom);
+    ctx.translate(-this.playerX, -this.playerY);
+
+    // Park & Stadium
+    for (const l of this.mapData.leisures) {
+      ctx.fillStyle = l.kind === 'stadium' ? '#2d6a4f' : '#264632';
+      ctx.beginPath();
+      l.polygon.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Hồ Tiền
+    ctx.fillStyle = '#38bdf8';
+    for (const w of this.mapData.waters) {
+      ctx.beginPath();
+      w.polygon.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Roads
+    for (const r of this.mapData.roads) {
+      ctx.strokeStyle = r.highway === 'primary' ? '#94a3b8' : r.highway === 'secondary' ? '#64748b' : '#475569';
+      ctx.lineWidth = r.highway === 'primary' ? 120 : r.highway === 'secondary' ? 88 : 44;
+      ctx.beginPath();
+      r.points.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.stroke();
+    }
+
+    // Buildings (color-coded by role)
+    for (const b of this.mapData.buildings) {
+      const isFlagship = ['tqb', 'd3_d5', 'c7', 'b9', 'c1', 'phu_ky'].includes(b.enterableId ?? '');
+      ctx.fillStyle = isFlagship
+        ? '#f59e0b'
+        : b.category === 'hospital'
+          ? '#60a5fa'
+          : b.category === 'academic' || b.category === 'library'
+            ? '#eab308'
+            : '#cbd5e1';
+      ctx.beginPath();
+      b.polygon.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    if (this.gpsTarget) {
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 28;
+      ctx.beginPath();
+      ctx.moveTo(this.playerX, this.playerY);
+      ctx.lineTo(this.gpsTarget.x, this.gpsTarget.y);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+
+    // Player beacon
+    ctx.fillStyle = '#ef4444';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(cw / 2, ch / 2, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+}
