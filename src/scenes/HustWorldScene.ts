@@ -156,6 +156,7 @@ export class HustWorldScene extends Phaser.Scene {
   private alertStars = 0;
   private gpsTarget: { name: string; x: number; y: number } | null = null;
   private isTalking = false;
+  private isClimbingFence = false;
 
   private currentInteraction: ActiveInteraction | null = null;
   private ridingCabinId: string | null = null;
@@ -345,7 +346,7 @@ export class HustWorldScene extends Phaser.Scene {
   }
 
   private isUiBlocked(): boolean {
-    if (this.isTalking) return true;
+    if (this.isTalking || this.isClimbingFence) return true;
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return true;
     return Boolean(document.querySelector('dialog[open]'));
@@ -821,6 +822,8 @@ export class HustWorldScene extends Phaser.Scene {
       'Highlands Coffee Bách Khoa',
       'ADCBook',
       'Cựu sinh viên',
+      'KTX B8',
+      'KTX B7bis',
     ];
 
     for (const b of this.mapData.buildings) {
@@ -853,8 +856,10 @@ export class HustWorldScene extends Phaser.Scene {
       { name: 'Đường Giải Phóng', x: 960, y: 1220 },
       { name: 'Đường Giải Phóng', x: 960, y: 2920 },
       { name: 'Đại lộ Parabol', x: 1680, y: 1940 },
-      { name: 'Phố Tạ Quang Bửu', x: 3740, y: 2440 },
-      { name: 'Phố Trần Đại Nghĩa', x: 4680, y: 1640 },
+      { name: 'Phố Trần Đại Nghĩa', x: 3740, y: 1220 },
+      { name: 'Phố Trần Đại Nghĩa', x: 3740, y: 2560 },
+      { name: 'Phố Tạ Quang Bửu', x: 4220, y: 1940 },
+      { name: 'Phố Tạ Quang Bửu – Bạch Mai', x: 4680, y: 1640 },
       { name: 'Phố Lê Thanh Nghị', x: 2200, y: 3560 },
       { name: 'Phố Lê Thanh Nghị', x: 4220, y: 3560 },
     ];
@@ -1787,13 +1792,25 @@ export class HustWorldScene extends Phaser.Scene {
               label: lm.name,
               prompt:
                 lm.kind === 'fence'
-                  ? `[C] Trèo rào đêm  •  [Giữ E] Thông tin: ${lm.name}`
+                  ? `[C] Chui lỗ hổng song sắt KTX B9  •  [Giữ E] Thông tin: ${lm.name}`
                   : `[Giữ E / I] Xem ảnh thực tế & thông tin: ${lm.name}`,
               landmarkId: lm.id,
               landmarkMsg: `${lm.name}: ${lm.description}`,
             };
             break;
           }
+        }
+      }
+
+      if (!found) {
+        const nearFence = this.findNearestFence(this.playerX, this.playerY, 44);
+        if (nearFence) {
+          found = {
+            kind: 'landmark',
+            label: 'Hàng rào',
+            prompt: '[C] Trèo qua hàng rào (-6 Thể lực)',
+            landmarkId: 'any_fence',
+          };
         }
       }
     } else {
@@ -2084,8 +2101,27 @@ export class HustWorldScene extends Phaser.Scene {
     }
   }
 
+  private findNearestFence(
+    px: number,
+    py: number,
+    maxDist: number
+  ): { fence: NonNullable<HustMapData['fences']>[number]; dist: number; isHoriz: boolean } | null {
+    let best: { fence: NonNullable<HustMapData['fences']>[number]; dist: number; isHoriz: boolean } | null = null;
+    for (const f of this.mapData.fences ?? []) {
+      const dx = f.x2 - f.x1;
+      const dy = f.y2 - f.y1;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - f.x1) * dx + (py - f.y1) * dy) / len2)) : 0;
+      const dist = Math.hypot(px - (f.x1 + t * dx), py - (f.y1 + t * dy));
+      if (dist <= maxDist && (!best || dist < best.dist)) {
+        best = { fence: f, dist, isHoriz: Math.abs(dx) >= Math.abs(dy) };
+      }
+    }
+    return best;
+  }
+
   private handleClimbOrSneakAction(): void {
-    if (this.isTalking) return;
+    if (this.isTalking || this.isClimbingFence) return;
     const act = this.currentInteraction;
     if (act?.kind === 'prop' && act.prop?.requiresQrGate && !this.tqbQrUnlocked) {
       this.tqbQrUnlocked = true;
@@ -2094,7 +2130,11 @@ export class HustWorldScene extends Phaser.Scene {
       this.emitHudSnapshot();
       return;
     }
-    if (act?.kind === 'landmark' && (act.landmarkId === 'fence_b9' || act.label.includes('song sắt') || act.label.includes('Hàng rào'))) {
+
+    if (this.navigator.location.mode !== 'overworld') return;
+
+    // 1) Special free squeeze through the bent-bar gap behind KTX B9
+    if (act?.kind === 'landmark' && act.landmarkId === 'fence_b9') {
       const fenceLm = this.mapData.landmarks.find((l) => l.id === 'fence_b9');
       const gapX = fenceLm?.x ?? this.playerX;
       const gapY = fenceLm?.y ?? 792;
@@ -2121,7 +2161,90 @@ export class HustWorldScene extends Phaser.Scene {
       } else {
         this.callbacks?.onToast('Đã chui qua khe song sắt KTX B9! (Ban đêm 23h cần canh đèn pin bảo vệ)', 'info');
       }
+      return;
     }
+
+    // 2) Universal vault/climb over ANY fence in the overworld!
+    const nearFence = this.findNearestFence(this.playerX, this.playerY, 50);
+    if (!nearFence) {
+      this.callbacks?.onToast('Hãy đứng sát hàng rào để bấm [C] trèo qua!', 'info');
+      return;
+    }
+    if (this.stamina < 6) {
+      this.callbacks?.onToast('Không đủ thể lực để trèo rào! (Cần 6 Thể lực)', 'warn');
+      return;
+    }
+
+    const { fence: f, isHoriz } = nearFence;
+    const rawTargetX = isHoriz
+      ? Phaser.Math.Clamp(this.playerX, Math.min(f.x1, f.x2) + 8, Math.max(f.x1, f.x2) - 8)
+      : this.playerX < f.x1
+        ? f.x1 + 34
+        : f.x1 - 34;
+    const rawTargetY = isHoriz
+      ? this.playerY < f.y1
+        ? f.y1 + 34
+        : f.y1 - 34
+      : Phaser.Math.Clamp(this.playerY, Math.min(f.y1, f.y2) + 8, Math.max(f.y1, f.y2) - 8);
+
+    const [sx, sy] = this.findSafeOverworldPos(rawTargetX, rawTargetY);
+    const crossed = isHoriz
+      ? (this.playerY < f.y1 && sy > f.y1 + 8) || (this.playerY > f.y1 && sy < f.y1 - 8)
+      : (this.playerX < f.x1 && sx > f.x1 + 8) || (this.playerX > f.x1 && sx < f.x1 - 8);
+    if (!crossed) {
+      this.callbacks?.onToast('Phía bên kia hàng rào bị vướng vật cản, hãy dịch sang một chút để trèo!', 'warn');
+      return;
+    }
+
+    const startX = this.playerX;
+    const startY = this.playerY;
+    const dx = sx - startX;
+    const dy = sy - startY;
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      this.facingDir = dx >= 0 ? 'right' : 'left';
+    } else {
+      this.facingDir = dy >= 0 ? 'down' : 'up';
+    }
+
+    this.stamina = Math.max(0, this.stamina - 6);
+    this.staminaRegenCooldown = 1.2;
+    this.isClimbingFence = true;
+    this.emitHudSnapshot();
+
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: 280,
+      ease: 'Sine.easeInOut',
+      onUpdate: (tween) => {
+        const t = tween.getValue() ?? 0;
+        this.playerX = startX + dx * t;
+        this.playerY = startY + dy * t;
+        const arcLift = Math.sin(t * Math.PI) * 24;
+        const key = `player_${this.facingDir}_1`;
+        if (this.playerSprite.texture.key !== key) this.playerSprite.setTexture(key);
+        this.playerSprite.setPosition(Math.round(this.playerX), Math.round(this.playerY - arcLift));
+        this.playerSprite.setDepth(Math.max(startY, sy) + 25);
+      },
+      onComplete: () => {
+        this.isClimbingFence = false;
+        this.playerX = sx;
+        this.playerY = sy;
+        this.updatePlayerVisual(false);
+
+        const h = Math.floor(this.gameMinutes / 60) % 24;
+        const guard = this.npcs.find((n) => n.label === 'Bảo vệ B9');
+        const caughtByGuard =
+          (h >= 23 || h < 5) && guard && Math.hypot(guard.x - sx, guard.y - sy) < 175;
+        if (caughtByGuard) {
+          this.alertStars = Math.min(5, this.alertStars + 1);
+          this.callbacks?.onToast('Trèo rào ban đêm bị bác bảo vệ phát hiện! (-6 Thể lực • +1★ Kỷ luật)', 'warn');
+        } else {
+          this.callbacks?.onToast('Đã trèo qua hàng rào thành công! (-6 Thể lực)', 'success');
+        }
+        this.emitHudSnapshot();
+      },
+    });
   }
 
   private climbStairs(stair: StairwellDef, delta: 1 | -1): void {
