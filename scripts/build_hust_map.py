@@ -1,8 +1,9 @@
 """
-Hand-crafted, Real-World-Inspired HUST Hanoi Campus & Surrounding Urban District Builder.
-Guided by real HUSTMap / OpenStreetMap geography & building inventory, engineered on a
-cohesive, dense, realistic Hanoi urban grid — ZERO empty grey wastelands, 100% enterable
-buildings, unified orthographic 3/4 alignment, real sidewalks, curbs, crosswalks & street life.
+Hand-crafted, Google-Maps-Verified Dense HUST Campus & Urban District Builder.
+Rebuilt directly against real GPS / OpenStreetMap (hust_osm_raw.json) & HUSTMap geometry:
+- Tight, realistic Hanoi campus & street spacing (no empty lawn wastelands)
+- 100% enterable buildings, unified orthographic 3/4 alignment, crisp sidewalks & fences
+- Verified 0 footprint overlaps, 0 roof-covered doorways, 0 blocked entrances
 """
 
 import json
@@ -13,11 +14,11 @@ import sys
 
 sys.stdout.reconfigure(encoding='utf-8')
 
-WORLD_W = 5400.0
-WORLD_H = 4200.0
-SCALE = 8.0
+WORLD_W = 4600.0
+WORLD_H = 3800.0
+SCALE = 7.0
 
-# Exact sprite display sizes (width, height) in world pixels for clean footprint alignment
+# Exact source sprite pixel dimensions (width, height) for clean scale & footprint calculation
 SPRITE_DIMS = {
     'bld_c1': (400, 240),
     'bld_tqb': (360, 376),
@@ -75,9 +76,9 @@ def make_building(
 ):
     sw, sh = SPRITE_DIMS[sprite_key]
     w = width_override if width_override else sw
-    # Physical ground footprint occupies the lower ~44% of the 3/4 building sprite
-    # (or explicit foot_h_override for long N-S wings like Dãy nối D3-5)
-    foot_h = foot_h_override if foot_h_override is not None else max(72.0, min(140.0, sh * 0.44))
+    vis_h = sh * (w / sw)
+    # Physical ground footprint occupies lower ~43% of displayed 3/4 building sprite
+    foot_h = foot_h_override if foot_h_override is not None else max(58.0, min(124.0, vis_h * 0.43))
     x0 = cx - w / 2.0
     x1 = cx + w / 2.0
     y0 = base_y - foot_h
@@ -87,13 +88,13 @@ def make_building(
     e_key = entrance_id or f'ent_{bid}'
 
     if entrance_side == 'north':
-        entrance = [round(cx, 1), round(y0 - 24, 1)]
+        entrance = [round(cx, 1), round(y0 - 22, 1)]
     elif entrance_side == 'west':
-        entrance = [round(x0 - 26, 1), round((y0 + y1) / 2, 1)]
+        entrance = [round(x0 - 22, 1), round((y0 + y1) / 2, 1)]
     elif entrance_side == 'east':
-        entrance = [round(x1 + 26, 1), round((y0 + y1) / 2, 1)]
+        entrance = [round(x1 + 22, 1), round((y0 + y1) / 2, 1)]
     else:
-        entrance = [round(cx, 1), round(y1 + 26, 1)]
+        entrance = [round(cx, 1), round(y1 + 22, 1)]
 
     return {
         'id': bid,
@@ -133,332 +134,322 @@ def main() -> None:
         return b
 
     # =========================================================================
-    # 1. BỆNH VIỆN BẠCH MAI & PHÍA TÂY ĐƯỜNG GIẢI PHÓNG (x = 80..820)
+    # 1. BỆNH VIỆN BẠCH MAI & PHÍA TÂY ĐƯỜNG GIẢI PHÓNG (x = 70..520)
     # =========================================================================
-    add_b('Khoa Khám bệnh (BV Bạch Mai)', 'hospital', 'medical', 'bld_hospital', 6, 440, 820)
-    add_b('Nhà P — Khoa Việt Nhật (BV Bạch Mai)', 'hospital', 'medical', 'bld_hospital', 6, 440, 1260)
-    add_b('Trung tâm Cấp cứu A9 (BV Bạch Mai)', 'hospital', 'medical', 'bld_hospital', 5, 440, 1740)
-    add_b('Viện Tim mạch Quốc gia (BV Bạch Mai)', 'hospital', 'medical', 'bld_hospital', 6, 440, 2320)
-    add_b('Nhà K2 — Chẩn đoán Hình ảnh', 'hospital', 'medical', 'bld_hospital', 5, 440, 2760)
-    # Front row shops along West sidewalk of Giải Phóng (below hospital yard)
-    add_b('Nhà thuốc Bệnh viện Bạch Mai', 'service', 'shop_service', 'bld_shop_photo', 2, 230, 3260)
-    add_b('Quán Phở & Cơm Bạch Mai', 'service', 'canteen_cafe', 'bld_shop_food', 2, 420, 3260)
-    add_b('Cà phê Sân vườn Bạch Mai', 'service', 'canteen_cafe', 'bld_shop_cafe', 2, 620, 3260)
+    add_b('Khoa Khám bệnh (BV Bạch Mai)', 'hospital', 'medical', 'bld_hospital', 6, 290, 640, w=260)
+    add_b('Nhà P — Khoa Việt Nhật (BV Bạch Mai)', 'hospital', 'medical', 'bld_hospital', 6, 290, 980, w=260)
+    add_b('Trung tâm Cấp cứu A9 (BV Bạch Mai)', 'hospital', 'medical', 'bld_hospital', 5, 290, 1330, w=260)
+    add_b('Viện Tim mạch Quốc gia (BV Bạch Mai)', 'hospital', 'medical', 'bld_hospital', 6, 290, 2040, w=260)
+    add_b('Nhà K2 — Chẩn đoán Hình ảnh', 'hospital', 'medical', 'bld_hospital', 5, 290, 2410, w=260)
+    add_b('Nhà K3 — Khám chữa bệnh (BV Bạch Mai)', 'hospital', 'medical', 'bld_hospital', 5, 290, 2770, w=260)
+    # Packed tight row at South edge of hospital before Lê Thanh Nghị
+    add_b('Nhà thuốc Bệnh viện Bạch Mai', 'service', 'shop_service', 'bld_shop_photo', 2, 145, 3130, w=134)
+    add_b('Quán Phở & Cơm Bạch Mai', 'service', 'canteen_cafe', 'bld_shop_food', 2, 290, 3130, w=134)
+    add_b('Cà phê Sân vườn Bạch Mai', 'service', 'canteen_cafe', 'bld_shop_cafe', 2, 435, 3130, w=134)
 
-    # South-West Giải Phóng shophouse block (below Lê Thanh Nghị)
+    # South-West Giải Phóng shophouse block (below Lê Thanh Nghị, tight wall-to-wall West of Giải Phóng x=588)
     sw_shops = [
-        ('Hiệu Thuốc Phương Mai', 'service', 'shop_service', 'bld_shop_photo', 3, 210),
-        ('Quán Bún Bò Giải Phóng', 'service', 'canteen_cafe', 'bld_shop_food', 2, 390),
-        ('Tiệm Sửa Xe Giải Phóng', 'service', 'shop_service', 'bld_shop_house_b', 3, 560),
-        ('Nhà sách Phương Mai', 'service', 'shop_service', 'bld_shop_photo', 3, 730),
+        ('Hiệu Thuốc Phương Mai', 'service', 'shop_service', 'bld_shop_photo', 3, 98),
+        ('Quán Bún Bò Giải Phóng', 'service', 'canteen_cafe', 'bld_shop_food', 2, 224),
+        ('Tiệm Sửa Xe Giải Phóng', 'service', 'shop_service', 'bld_shop_house_b', 3, 350),
+        ('Nhà sách Phương Mai', 'service', 'shop_service', 'bld_shop_photo', 3, 476),
     ]
     for name, cat, arch, sk, lv, sx in sw_shops:
-        add_b(name, cat, arch, sk, lv, sx, 3920)
+        add_b(name, cat, arch, sk, lv, sx, 3560, w=118)
 
     # =========================================================================
-    # 2. KHU QUẢNG TRƯỜNG C1–C2 & CÁC NHÀ KHU C (NORTH-CENTRAL CAMPUS)
+    # 2. KHU KHOA HỌC KHU C (NORTH-CENTRAL CAMPUS, y = 330..1620)
+    #    Google Maps Truth: C1 center, C2 & C9 WEST along Giải Phóng,
+    #    HiTech & C3b East of C1, C3 -> C4 -> C5 -> C10/ITIMS EAST of C1 Plaza!
+    #    C6-C15 North of C7 along Phố Trần Đại Nghĩa!
     # =========================================================================
-    # North gate reception near Cổng Đại Cồ Việt (x=2240)
-    add_b('Nhà Khách Bách Khoa', 'service', 'shop_service', 'bld_alumni', 3, 1820, 580)
+    add_b('Tòa nhà C1', 'academic', 'c1', 'bld_c1', 4, 1455, 595, ent_id='c1', entrance_id='main_c1', w=380)
+    add_b('Tòa nhà HiTech', 'academic', 'chem_lab', 'bld_c10_louver', 4, 1775, 595, w=210)
+    add_b('Nhà C3b', 'academic', 'chem_lab', 'bld_c_white_red', 4, 1995, 595, w=200)
+    add_b('Nhà C6 – C15', 'academic', 'chem_lab', 'bld_c10_louver', 4, 2450, 880, w=275)
 
-    # Iconic white modernist Tòa nhà C1 centerpiece facing South onto Quảng trường C1
-    add_b('Tòa nhà C1', 'academic', 'c1', 'bld_c1', 4, 2240, 860, ent_id='c1', entrance_id='main_c1')
+    # West flank of Quảng trường C1 along Đường Giải Phóng: C2 -> C9 -> Bãi xe C9
+    add_b('Tòa nhà C2 (Hội trường & Đoàn TN)', 'academic', 'union_c2', 'bld_c2_hall', 2, 1005, 720, w=275)
+    add_b('Nhà C9 (Giảng đường & Hội thảo)', 'academic', 'lecture_hall', 'bld_c_white_red', 4, 1005, 1075, w=285)
 
-    # West of Quảng trường C1: C2, C3, C9 (real white wings + C2 modernist facade)
-    add_b('Tòa nhà C2 (Hội trường & Đoàn TN)', 'academic', 'union_c2', 'bld_c2_hall', 2, 1480, 820)
-    add_b('Nhà C3 (Viện Cơ khí)', 'academic', 'lecture_hall', 'bld_c_white_red', 4, 1480, 1140)
-    add_b('Nhà C9 (Giảng đường & Hội thảo)', 'academic', 'lecture_hall', 'bld_c_white_red', 4, 1480, 1480)
+    # East-Central academic stack (TRUE Google Maps: C3 -> C4 -> C5 -> C10 & ITIMS East of Quảng trường C1)
+    add_b('Nhà C3 (Viện Cơ khí)', 'academic', 'lecture_hall', 'bld_c_white_red', 4, 1895, 845, w=280)
+    add_b('Nhà C4 (Thí nghiệm Hóa học)', 'academic', 'chem_lab', 'bld_c_white_red', 4, 1895, 1095, w=290)
+    add_b('Nhà C5 (Viện Khoa học Vật liệu)', 'academic', 'chem_lab', 'bld_c_white_red', 4, 1895, 1345, w=295)
+    add_b('Nhà C10 & ITIMS', 'academic', 'chem_lab', 'bld_c10_louver', 4, 1895, 1600, w=310)
 
-    # Central-East Zone (West of Đường nội bộ C7-D3 x=2760): C4, C5, C10 & ITIMS
-    add_b('Nhà C4 (Thí nghiệm Hóa học)', 'academic', 'chem_lab', 'bld_c_white_red', 4, 2380, 1150)
-    add_b('Nhà C5 (Viện Khoa học Vật liệu)', 'academic', 'chem_lab', 'bld_c_white_red', 4, 2380, 1440, w=340)
-    add_b('Nhà C10 & ITIMS', 'academic', 'chem_lab', 'bld_c10_louver', 4, 2380, 1770, w=360)
-
-    # East Campus Zone along Phố Trần Đại Nghĩa (x=3740): C6-C15 North & Tòa C7 right North of Red Circle (y=1940)!
-    add_b('Nhà C6 – C15', 'academic', 'chem_lab', 'bld_c10_louver', 4, 3160, 840)
-    add_b('Tòa nhà C7', 'academic', 'c7', 'bld_c7', 10, 3160, 1740, ent_id='c7', entrance_id='main_c7', w=360)
-
-    # =========================================================================
-    # 3. TRÁI TIM BÁCH KHOA (SOUTH OF Y=1940): D2A-D8, VDZ, BK ALUMNI, HỒ TIỀN, TQB, D3-D5-D7-D9
-    # =========================================================================
-    # West flank of Hồ Tiền (along Giải Phóng): D2A-D2B, D6, D8
-    add_b('Nhà D2A – D2B', 'academic', 'lecture_hall', 'bld_d8_modern', 5, 1360, 2240, w=260)
-    add_b('Giảng đường D6', 'academic', 'lecture_hall', 'bld_d6_d9', 5, 1360, 2560, w=280)
-    add_b('Giảng đường D8', 'academic', 'lecture_hall', 'bld_d8_modern', 5, 1360, 2870, w=280)
-
-    # Central Core around Hồ Tiền (x=1680..2110, y=2330..2760): VDZ & BK Alumni House right North of Hồ Tiền, TQB East, D9 South!
-    add_b('Trung tâm Việt Đức (VDZ)', 'academic', 'chem_lab', 'bld_c10_louver', 4, 1780, 2230, w=210)
-    add_b('Nhà Cựu sinh viên (BK Alumni House)', 'service', 'shop_service', 'bld_alumni', 2, 2040, 2230, w=220)
-    add_b('Thư viện Tạ Quang Bửu', 'library', 'tqb', 'bld_tqb', 10, 2470, 2560, ent_id='tqb', entrance_id='main_tqb', w=350)
-    add_b('Giảng đường D9', 'academic', 'lecture_hall', 'bld_d6_d9', 5, 2470, 2895, w=330)
-
-    # Real U-Shape Cụm Giảng đường D3 – D3-5 – D5 (Directly South of Bia đá Cổng Trần Đại Nghĩa y=2005!)
-    add_b('Giảng đường D3', 'academic', 'd3_d5', 'bld_d3d5', 5, 3100, 2240, ent_id='d3_d5', entrance_id='north_d3', w=450, side='south', fh=96)
-    add_b('Giảng đường D5', 'academic', 'd3_d5', 'bld_d3d5', 5, 3100, 2660, ent_id='d3_d5', entrance_id='south_d5', w=450, side='south', fh=96)
-    add_b('Dãy nối D3-5', 'academic', 'd3_d5', 'bld_d35_wing', 5, 3398, 2660, ent_id='d3_d5', entrance_id='mid_d35', w=136, side='west', fh=516)
-    add_b('Giảng đường D7', 'academic', 'lecture_hall', 'bld_d6_d9', 5, 3200, 2925, w=310)
+    # East flagship Tòa C7 directly North of Bia đá Cổng Trần Đại Nghĩa & Bãi xe C7
+    add_b('Tòa nhà C7', 'academic', 'c7', 'bld_c7', 10, 2405, 1535, ent_id='c7', entrance_id='main_c7', w=305)
 
     # =========================================================================
-    # 4. KHU LIÊN HỢP THỂ THAO (y = 3030..3440, South of academic lane y=2980)
+    # 3. TRÁI TIM BÁCH KHOA KHU D (y = 1755..2615)
+    #    D2A-D2B, D4-D6, D8 West of Hồ Tiền; VDZ + BK Alumni North of Hồ Tiền;
+    #    Thư viện TQB + D9 East of Hồ Tiền; U-Shape D3-D3-5-D5 + D7 facing Trần Đại Nghĩa!
     # =========================================================================
-    add_b('Nhà thi đấu Bách Khoa', 'sport', 'sport_hall', 'bld_sport_hall', 3, 1440, 3145)
-    add_b('Bể bơi Bách Khoa', 'sport', 'sport_hall', 'bld_be_boi', 2, 1440, 3405)
-    add_b('Nhà TC (Giáo dục Thể chất)', 'academic', 'lecture_hall', 'bld_c_white_red', 3, 3340, 3130)
-    add_b('Nhà ăn Sinh viên Bách Khoa', 'service', 'canteen_cafe', 'bld_shop_canteen', 2, 3340, 3395)
+    add_b('Nhà D2A', 'academic', 'lecture_hall', 'bld_d8_modern', 5, 925, 1975, w=185)
+    add_b('Nhà D2B', 'academic', 'lecture_hall', 'bld_d8_modern', 5, 1120, 1975, w=175)
+    add_b('Nhà D4', 'academic', 'lecture_hall', 'bld_d6_d9', 5, 905, 2265, w=175)
+    add_b('Giảng đường D6', 'academic', 'lecture_hall', 'bld_d6_d9', 5, 1110, 2265, w=205)
+    add_b('Giảng đường D8', 'academic', 'lecture_hall', 'bld_d8_modern', 5, 1045, 2560, w=270)
+
+    # Central Core around Hồ Tiền & TQB
+    add_b('Trung tâm Việt Đức (VDZ)', 'academic', 'chem_lab', 'bld_c10_louver', 4, 1375, 1970, w=180)
+    add_b('Nhà Cựu sinh viên (BK Alumni House)', 'service', 'shop_service', 'bld_alumni', 2, 1575, 1970, w=185)
+    add_b('Thư viện Tạ Quang Bửu', 'library', 'tqb', 'bld_tqb', 10, 1925, 2270, ent_id='tqb', entrance_id='main_tqb', w=310)
+    add_b('Giảng đường D9', 'academic', 'lecture_hall', 'bld_d6_d9', 5, 1925, 2565, w=310)
+
+    # U-Shape Giảng đường D3 – D3-5 – D5 + Giảng đường D7 directly South of Bia đá Cổng TĐN
+    add_b('Giảng đường D3', 'academic', 'd3_d5', 'bld_d3d5', 5, 2380, 1960, ent_id='d3_d5', entrance_id='north_d3', w=370, side='south', fh=82)
+    add_b('Giảng đường D5', 'academic', 'd3_d5', 'bld_d3d5', 5, 2380, 2295, ent_id='d3_d5', entrance_id='south_d5', w=370, side='south', fh=82)
+    add_b('Dãy nối D3-5', 'academic', 'd3_d5', 'bld_d35_wing', 5, 2626, 2295, ent_id='d3_d5', entrance_id='mid_d35', w=114, side='west', fh=417)
+    add_b('Giảng đường D7', 'academic', 'lecture_hall', 'bld_d6_d9', 5, 2425, 2565, w=295)
 
     # =========================================================================
-    # 5. KHU KÝ TÚC XÁ (B6, B9, B10, B7bis, B8) & NHÀ B1 (SoICT) PHÍA ĐÔNG TRẦN ĐẠI NGHĨA
+    # 4. ĐẠI HỌC XÂY DỰNG HÀ NỘI & DÃY PHỐ TRẦN ĐẠI NGHĨA TÂY (y = 2680..3180)
+    #    Google Maps Truth: South of D8/D9 (North of Lê Thanh Nghị) is HUCE!
+    #    Along West sidewalk of Phố Trần Đại Nghĩa sit Sivimart, Paris Gâteaux, Barbershop, Mixue!
     # =========================================================================
-    add_b('Đức Tài Photocopy', 'service', 'shop_service', 'bld_shop_photo', 2, 3935, 620)
-    add_b('Ký túc xá B6', 'dorm', 'dorm', 'bld_b9', 4, 4210, 620, w=260)
-    add_b('Ký túc xá B10', 'dorm', 'dorm', 'bld_b9', 4, 4480, 620, w=200)
-    # Flagship KTX B9 above Phố Tạ Quang Bửu branch (y=1368), with back fence hole at y=792!
-    add_b('KTX B9', 'dorm', 'b9', 'bld_b9', 4, 4140, 1140, ent_id='b9', entrance_id='main_b9')
-    add_b('Căng tin B5-9', 'service', 'canteen_cafe', 'bld_shop_canteen', 2, 4450, 1140, w=220)
-    # KTX B7bis & KTX B8 right across Phố Trần Đại Nghĩa from C7 & North of Highlands corner!
-    add_b('KTX B7bis', 'dorm', 'dorm', 'bld_b9', 4, 4110, 1520, w=300)
-    add_b('KTX B8', 'dorm', 'dorm', 'bld_b9', 4, 4110, 1810, w=320)
+    add_b('Nhà H1 (ĐH Xây dựng Hà Nội)', 'academic', 'lecture_hall', 'bld_c_white_red', 5, 1110, 2885, w=320)
+    add_b('Nhà H3 (ĐH Xây dựng Hà Nội)', 'academic', 'lecture_hall', 'bld_d8_modern', 5, 1470, 2885, w=275)
+    add_b('Thư viện ĐH Xây dựng Hà Nội', 'library', 'tqb', 'bld_d6_d9', 4, 1110, 3145, w=290)
+    add_b('Nhà Thí nghiệm (ĐH Xây dựng)', 'academic', 'chem_lab', 'bld_lab_hall', 4, 1470, 3145, w=275)
+    add_b('Trường Mẫu giáo & Tiểu học Lê Văn Tám', 'surrounding', 'apartment_civic', 'bld_c2_hall', 3, 1930, 2960, w=290)
+
+    # Dense Hanoi shops on West side of Phố Trần Đại Nghĩa (tight row-to-row & side-by-side)
+    add_b('In Tuân Hồng & In Nhanh Pro', 'service', 'shop_service', 'bld_shop_photo', 3, 2300, 2885, w=142)
+    add_b('Sivimart Trần Đại Nghĩa', 'service', 'shop_service', 'bld_winmart', 2, 2455, 2885, w=142)
+    add_b('Paris Gâteaux Trần Đại Nghĩa', 'service', 'canteen_cafe', 'bld_bakery', 2, 2610, 2885, w=146)
+
+    add_b('Renewal Barbershop', 'service', 'shop_service', 'bld_shop_house_a', 3, 2300, 3145, w=140)
+    add_b('Mixue Trần Đại Nghĩa', 'service', 'canteen_cafe', 'bld_mixue', 2, 2455, 3145, w=142)
+    add_b('Circle K Trần Đại Nghĩa', 'service', 'shop_service', 'bld_winmart', 2, 2610, 3145, w=142)
 
     # =========================================================================
-    # 6. PHỐ TRẦN ĐẠI NGHĨA & PHỐ TẠ QUANG BỬU (PACKED HANOI STREETSCAPE!)
+    # 5. PHÍA ĐÔNG TRẦN ĐẠI NGHĨA — KHU KÝ TÚC XÁ (NORTH, y = 340..1620)
+    #    Google Maps Truth: B6 West of B5, B7 directly West of B9, Sân bóng rổ KTX
+    #    between B7 & B7bis, Đức Tài Photocopy on TĐN, Căng tin B5-9 East of B9,
+    #    and across Phố Tạ Quang Bửu: B13, Z7, Y tế BK, B4, B3, B10!
     # =========================================================================
-    # Highlight Corner South of Phố Tạ Quang Bửu (y = 1940) across from Bia đá Red Circle:
-    # Highlands Coffee sits RIGHT AT THE SE CORNER; ADCBook sits directly SOUTH of Highlands!
-    tqb_corner_row = [
-        ('Highlands Coffee Bách Khoa', 'service', 'canteen_cafe', 'bld_highlands', 2, 3935),
-        ('Mixue Trần Đại Nghĩa', 'service', 'canteen_cafe', 'bld_mixue', 2, 4135),
-        ('Paris Gâteaux Bách Khoa', 'service', 'canteen_cafe', 'bld_bakery', 2, 4320),
-        ('WinMart+ Bách Khoa', 'service', 'shop_service', 'bld_winmart', 2, 4500),
-    ]
-    for name, cat, arch, sk, lv, sx in tqb_corner_row:
-        add_b(name, cat, arch, sk, lv, sx, 2210)
+    # West KTX quadrant (Trần Đại Nghĩa .. Tạ Quang Bửu)
+    add_b('Ký túc xá B6', 'dorm', 'dorm', 'bld_b9', 4, 3100, 580, w=255)
+    add_b('Ký túc xá B5', 'dorm', 'dorm', 'bld_b9', 4, 3495, 580, w=265)
+    add_b('Đức Tài Photocopy', 'service', 'shop_service', 'bld_shop_photo', 2, 3005, 845, w=130)
+    add_b('Ký túc xá B7', 'dorm', 'dorm', 'bld_b9', 4, 3195, 845, w=220)
+    # Sân bóng rổ KTX sits at y = 900..1055 between KTX B7 and KTX B7bis!
+    add_b('KTX B9', 'dorm', 'b9', 'bld_b9', 4, 3495, 955, ent_id='b9', entrance_id='main_b9', w=275)
+    add_b('KTX B7bis', 'dorm', 'dorm', 'bld_b9', 4, 3115, 1270, w=275)
+    add_b('Căng tin B5-9', 'service', 'canteen_cafe', 'bld_shop_canteen', 2, 3495, 1245, w=230)
+    add_b('KTX B8', 'dorm', 'dorm', 'bld_b9', 4, 3115, 1555, w=280)
+    add_b('Trung tâm Phục vụ Tổng hợp BK', 'service', 'shop_service', 'bld_c10_louver', 3, 3495, 1555, w=240)
 
-    # ADCBook directly SOUTH of Highlands Coffee along Phố Trần Đại Nghĩa + SoICT B1 East!
-    add_b('ADCBook Bách Khoa', 'service', 'shop_service', 'bld_bookstore', 3, 3935, 2525)
-    add_b('Bún Chả & Bún Đậu TĐN', 'service', 'canteen_cafe', 'bld_shop_food', 2, 4105, 2525)
-    add_b('Nhà B1 (Trường CNTT SoICT)', 'academic', 'soict_b1', 'bld_b1_soict', 9, 4370, 2640, w=330)
-
-    # Lower-Mid row (y = 2970)
-    add_b('Photo In ấn Bách Khoa 24h', 'service', 'shop_service', 'bld_shop_photo', 3, 3935, 2970)
-    add_b('Quán Net CyberCore BK', 'entertainment', 'shop_service', 'bld_shop_tech', 3, 4115, 2970)
-    add_b('Căng-tin B1 – Bách Khoa', 'service', 'canteen_cafe', 'bld_shop_canteen', 2, 4390, 2970, w=240)
-
-    # South block approaching Lê Thanh Nghị (y = 3360)
-    tqb_row5 = [
-        ('Barbershop Sinh viên BK', 'service', 'shop_service', 'bld_shop_house_a', 3, 3935),
-        ('Tiệm Sửa Laptop Tạ Quang Bửu', 'service', 'shop_service', 'bld_shop_tech', 3, 4120),
-        ('Cơm gà Kombo Tạ Quang Bửu', 'service', 'canteen_cafe', 'bld_shop_food', 2, 4310),
-        ('Nhà sách Cũ Trần Đại Nghĩa', 'service', 'shop_service', 'bld_bookstore', 3, 4495),
-    ]
-    for name, cat, arch, sk, lv, sx in tqb_row5:
-        add_b(name, cat, arch, sk, lv, sx, 3360)
+    # East KTX quadrant (East of Phố Tạ Quang Bửu x = 3760)
+    add_b('Ký túc xá B13', 'dorm', 'dorm', 'bld_b9', 4, 4010, 580, w=255)
+    add_b('Khu Tập thể Bách Khoa Z7', 'surrounding', 'apartment_civic', 'bld_b9', 4, 4340, 580, w=265)
+    add_b('Trung tâm Y tế Bách khoa', 'hospital', 'medical', 'bld_hospital', 3, 4010, 915, w=245)
+    add_b('Nhà B4', 'academic', 'lecture_hall', 'bld_c_white_red', 4, 4340, 915, w=245)
+    add_b('Ký túc xá B3', 'dorm', 'dorm', 'bld_b9', 4, 4010, 1245, w=265)
+    add_b('Nhà trọ Ngõ 40 Tạ Quang Bửu', 'surrounding', 'apartment_civic', 'bld_shop_house_a', 3, 4250, 1245, w=142)
+    add_b('Tiệm Tạp hóa Cô Hoa', 'service', 'shop_service', 'bld_shop_house_b', 3, 4410, 1245, w=142)
+    add_b('Ký túc xá B10', 'dorm', 'dorm', 'bld_b9', 4, 4010, 1555, w=265)
+    add_b('Siêu thị mini Nam Phong', 'service', 'shop_service', 'bld_winmart', 2, 4250, 1555, w=142)
+    add_b('Quán Bún Đậu Mắm Tôm TĐN', 'service', 'canteen_cafe', 'bld_shop_food', 2, 4410, 1555, w=142)
 
     # =========================================================================
-    # 7. PHÍA ĐÔNG PHỐ TRẦN ĐẠI NGHĨA (DENSE HANOI RESIDENTIAL & FOOD SHOPS)
+    # 6. HIGHLANDS COFFEE CORNER, ADCBOOK, NHÀ B1 SOICT, CĐ NGHỀ, A17, NHÀ KHÁCH
+    #    Google Maps Truth (Middle East Block y = 1765..2325):
+    #    - Highlands Coffee RIGHT AT SE CORNER across from Bia đá Cổng Trần Đại Nghĩa!
+    #    - ADCBook IMMEDIATELY SOUTH of Highlands!
+    #    - Nhà B1 (SoICT) IMMEDIATELY EAST of Highlands / ADCBook!
     # =========================================================================
-    east_tdn_rows = [
-        (680, [
-            ('Khu Tập thể Bách Khoa Z7', 'surrounding', 'apartment_civic', 'bld_b9', 4, 5070, 320),
-        ]),
-        (1140, [
-            ('Trà Đá & Cơm Rang TĐN', 'service', 'canteen_cafe', 'bld_shop_food', 2, 4915, None),
-            ('Nhà trọ Ngõ 40 Tạ Quang Bửu', 'surrounding', 'apartment_civic', 'bld_shop_house_a', 3, 5090, None),
-            ('Tiệm Tạp hóa Cô Hoa', 'service', 'shop_service', 'bld_shop_house_b', 3, 5260, None),
-        ]),
-        (1640, [
-            ('Quán Bún Đậu Mắm Tôm TĐN', 'service', 'canteen_cafe', 'bld_shop_food', 2, 4915, None),
-            ('Photo & Đóng Sách Đồ án', 'service', 'shop_service', 'bld_shop_photo', 3, 5090, None),
-            ('Cà phê Trứng Phố Cổ', 'service', 'canteen_cafe', 'bld_shop_cafe', 2, 5260, None),
-        ]),
-        (2140, [
-            ('Cơm Tấm Sài Gòn TĐN', 'service', 'canteen_cafe', 'bld_shop_food', 2, 4915, None),
-            ('Tiệm Sửa Điện thoại BK', 'service', 'shop_service', 'bld_shop_tech', 3, 5090, None),
-            ('Nhà ống Trần Đại Nghĩa #42', 'surrounding', 'apartment_civic', 'bld_shop_house_a', 3, 5260, None),
-        ]),
-        (2640, [
-            ('Trà Sữa TocoToco TĐN', 'service', 'canteen_cafe', 'bld_shop_cafe', 2, 4915, None),
-            ('Nhà sách & Văn phòng phẩm', 'service', 'shop_service', 'bld_shop_photo', 3, 5090, None),
-            ('Phòng trọ Ngõ Tự Do #12', 'surrounding', 'apartment_civic', 'bld_shop_house_b', 3, 5260, None),
-        ]),
-        (3140, [
-            ('Bánh Mì Dân Tổ Bách Khoa', 'service', 'canteen_cafe', 'bld_shop_food', 2, 4915, None),
-            ('Gaming Gear & Chuột Phím', 'service', 'shop_service', 'bld_shop_tech', 3, 5090, None),
-            ('Nhà phố Trần Đại Nghĩa #88', 'surrounding', 'apartment_civic', 'bld_shop_house_a', 3, 5260, None),
-        ]),
-    ]
-    for ry, items in east_tdn_rows:
-        for name, cat, arch, sk, lv, sx, ww in items:
-            add_b(name, cat, arch, sk, lv, sx, ry, w=ww)
+    add_b('Highlands Coffee Bách Khoa', 'service', 'canteen_cafe', 'bld_highlands', 2, 3010, 1960, w=156)
+    add_b('ADCBook Bách Khoa', 'service', 'shop_service', 'bld_bookstore', 3, 3010, 2205, w=152)
+    add_b('Nhà B1 (Trường CNTT SoICT)', 'academic', 'soict_b1', 'bld_b1_soict', 9, 3405, 2175, w=325)
+
+    # East of Phố Tạ Quang Bửu across from B1: Trường CĐ Nghề, Nhà ăn A1-5, Nhà A17, Nhà khách BK
+    add_b('Trường Cao đẳng Nghề Bách Khoa', 'academic', 'union_c2', 'bld_c2_hall', 3, 4015, 1975, w=245)
+    add_b('Nhà ăn A1-5', 'service', 'canteen_cafe', 'bld_shop_canteen', 2, 4325, 1975, w=235)
+    add_b('Nhà A17 (Bách Khoa)', 'academic', 'lecture_hall', 'bld_d8_modern', 5, 4015, 2270, w=245)
+    add_b('Nhà khách Bách Khoa', 'service', 'shop_service', 'bld_alumni', 3, 4325, 2270, w=235)
+
+    # =========================================================================
+    # 7. KHU LIÊN HỢP THỂ THAO BÁCH KHOA (TRUE GOOGLE MAPS LOCATION!)
+    #    East of Phố Trần Đại Nghĩa, South of Nhà B1, North of Phố Lê Thanh Nghị!
+    #    Nhà thi đấu + Bể bơi Bách Khoa -> Nhà TC + Sân vận động Bách Khoa, East by KTX A3 & A2!
+    # =========================================================================
+    add_b('Nhà thi đấu Bách Khoa', 'sport', 'sport_hall', 'bld_sport_hall', 3, 3110, 2575, w=290)
+    add_b('Bể bơi Bách Khoa', 'sport', 'sport_hall', 'bld_be_boi', 2, 3455, 2575, w=285)
+    add_b('Nhà TC (Giáo dục Thể chất)', 'academic', 'lecture_hall', 'bld_c_white_red', 3, 3085, 2930, w=275)
+    # Sân vận động Bách Khoa sits at x = 3310..4135, y = 2680..3165 right East of Nhà TC & South of Bể bơi!
+
+    # East of Tạ Quang Bửu bypass (KTX A3, KTX A2, Nhà ăn Sinh viên)
+    add_b('Ký túc xá A3', 'dorm', 'dorm', 'bld_b9', 4, 4435, 2595, w=225)
+    add_b('Ký túc xá A2', 'dorm', 'dorm', 'bld_b9', 4, 4435, 2875, w=225)
+    add_b('Nhà ăn Sinh viên Bách Khoa', 'service', 'canteen_cafe', 'bld_shop_canteen', 2, 4435, 3145, w=225)
 
     # =========================================================================
     # 8. PHỐ LÊ THANH NGHỊ — DÃY PHỐ CÔNG NGHỆ, ẨM THỰC & BILLIARDS PHÚ KỲ
-    #    Continuous dense Hanoi shophouse row from Giải Phóng to East edge!
+    #    Wall-to-wall Hanoi streetfront (~8-12px gap) from Giải Phóng to East edge!
+    #    Billiards Phú Kỳ (148 LTN) right near Trần Đại Nghĩa × Lê Thanh Nghị (South of Nhà TC/Sân VĐ)!
     # =========================================================================
     ltn_shops = [
-        ('Laptop88 Lê Thanh Nghị', 'service', 'shop_service', 'bld_shop_tech', 3, 1200, None, None),
-        ('Linh kiện Điện tử BK', 'service', 'shop_service', 'bld_shop_tech', 3, 1390, None, None),
-        ('Phở Bò Gia Truyền 120 LTN', 'service', 'canteen_cafe', 'bld_shop_food', 2, 1575, None, None),
-        ('Bánh Mì Chảo & Trà Đá LTN', 'service', 'canteen_cafe', 'bld_shop_food', 2, 1755, None, None),
-        # Open pedestrian alley at x = 1845..1920!
-        ('Vikings CyberGame LTN', 'entertainment', 'shop_service', 'bld_shop_tech', 3, 2005, None, None),
-        ('Sivimart Lê Thanh Nghị', 'service', 'shop_service', 'bld_winmart', 2, 2190, None, None),
-        ('Viettel Store Lê Thanh Nghị', 'service', 'shop_service', 'bld_shop_photo', 3, 2375, None, None),
-        ('Highlands Coffee Lê Thanh Nghị', 'service', 'canteen_cafe', 'bld_highlands', 2, 2565, None, None),
-        # Open pedestrian alley right beside Billiards Phú Kỳ at x = 2660..2780!
-        # FLAGSHIP BILLIARDS PHÚ KỲ (148 LTN) — Playable 8-Ball Pool & 2F VIP!
-        ('Billiards Phú Kỳ (148 LTN)', 'entertainment', 'phu_ky', 'bld_shop_billiard', 2, 2890, 'phu_ky', 'main_phuky'),
-        ('Tiệm Sửa PC & Card Đồ họa', 'service', 'shop_service', 'bld_shop_tech', 3, 3110, None, None),
-        ('Cà phê Sách Lê Thanh Nghị', 'service', 'canteen_cafe', 'bld_shop_cafe', 2, 3305, None, None),
-        ('Cơm Sườn Đêm Bách Khoa', 'service', 'canteen_cafe', 'bld_shop_food', 2, 3495, None, None),
-        # Across Tạ Quang Bửu intersection (x = 3740)
-        ('Tiệm Cắt Tóc Nam 172 LTN', 'service', 'shop_service', 'bld_shop_house_a', 3, 3945, None, None),
-        ('Trà Đá & Xôi Đêm 178 LTN', 'service', 'canteen_cafe', 'bld_shop_food', 2, 4125, None, None),
-        ('Quán Net Arena Lê Thanh Nghị', 'entertainment', 'shop_service', 'bld_shop_tech', 3, 4310, None, None),
-        ('Hiệu Sách Cũ Lê Thanh Nghị', 'service', 'shop_service', 'bld_shop_photo', 3, 4495, None, None),
-        # Across Trần Đại Nghĩa intersection (x = 4680)
-        ('Phở Cuốn & Bún Chả 196 LTN', 'service', 'canteen_cafe', 'bld_shop_food', 2, 4915, None, None),
-        ('Tiệm Sửa Laptop Bách-Kinh-Xây', 'service', 'shop_service', 'bld_shop_tech', 3, 5095, None, None),
-        ('Nhà phố Lê Thanh Nghị #204', 'surrounding', 'apartment_civic', 'bld_shop_house_b', 3, 5270, None, None),
+        # West of Trần Đại Nghĩa (along ĐH Xây dựng & Chợ Bách Khoa frontage)
+        ('Laptop88 Lê Thanh Nghị', 'service', 'shop_service', 'bld_shop_tech', 3, 845, None, None),
+        ('Linh kiện Điện tử BK', 'service', 'shop_service', 'bld_shop_tech', 3, 998, None, None),
+        ('Phở Bò Gia Truyền 120 LTN', 'service', 'canteen_cafe', 'bld_shop_food', 2, 1150, None, None),
+        ('Bánh Mì Chảo & Trà Đá LTN', 'service', 'canteen_cafe', 'bld_shop_food', 2, 1302, None, None),
+        ('Đồng Tâm Mart', 'service', 'shop_service', 'bld_winmart', 2, 1455, None, None),
+        # Compact pedestrian alley at x = 1545..1580
+        ('Vikings CyberGame LTN', 'entertainment', 'shop_service', 'bld_shop_tech', 3, 1655, None, None),
+        ('WinMart+ Lê Thanh Nghị', 'service', 'shop_service', 'bld_winmart', 2, 1808, None, None),
+        ('Viettel Store Lê Thanh Nghị', 'service', 'shop_service', 'bld_shop_photo', 3, 1962, None, None),
+        ('Kombo Cơm Niêu LTN', 'service', 'canteen_cafe', 'bld_shop_food', 2, 2115, None, None),
+        ('Cà phê Sách Lê Thanh Nghị', 'service', 'canteen_cafe', 'bld_shop_cafe', 2, 2268, None, None),
+        ('Highlands Coffee Lê Thanh Nghị', 'service', 'canteen_cafe', 'bld_highlands', 2, 2428, None, None),
+        ('Lotteria & Chợ Bách Khoa', 'service', 'canteen_cafe', 'bld_bakery', 2, 2595, None, None),
+        # Across Trần Đại Nghĩa (x = 2830): FLAGSHIP BILLIARDS PHÚ KỲ (148 LTN) right at corner block!
+        ('Billiards Phú Kỳ (148 LTN)', 'entertainment', 'phu_ky', 'bld_shop_billiard', 2, 2995, 'phu_ky', 'main_phuky'),
+        ('Tiệm Sửa PC & Card Đồ họa', 'service', 'shop_service', 'bld_shop_tech', 3, 3168, None, None),
+        ('Quán Net CyberCore BK', 'entertainment', 'shop_service', 'bld_shop_tech', 3, 3322, None, None),
+        ('Cơm Sườn Đêm Bách Khoa', 'service', 'canteen_cafe', 'bld_shop_food', 2, 3474, None, None),
+        ('Trà Sữa TocoToco LTN', 'service', 'canteen_cafe', 'bld_shop_cafe', 2, 3626, None, None),
+        ('Tiệm Sửa Laptop Bách-Kinh-Xây', 'service', 'shop_service', 'bld_shop_tech', 3, 3780, None, None),
+        ('Quán Net Arena Lê Thanh Nghị', 'entertainment', 'shop_service', 'bld_shop_tech', 3, 3935, None, None),
+        ('Hiệu Sách Cũ Lê Thanh Nghị', 'service', 'shop_service', 'bld_shop_photo', 3, 4090, None, None),
+        # East of Tạ Quang Bửu × Lê Thanh Nghị (x = 4220)
+        ('Phở Cuốn & Bún Chả 196 LTN', 'service', 'canteen_cafe', 'bld_shop_food', 2, 4355, None, None),
+        ('Nhà phố Lê Thanh Nghị #204', 'surrounding', 'apartment_civic', 'bld_shop_house_b', 3, 4505, None, None),
     ]
     for name, cat, arch, sk, lv, sx, eid, ent_key in ltn_shops:
-        # Facing North onto Phố Lê Thanh Nghị sidewalk (y=3640), so entrance is South or North!
-        # Keep orthographic front facing South with a crisp back/front walkway at y=3960 AND sidewalk at y=3640
-        add_b(name, cat, arch, sk, lv, sx, 3910, ent_id=eid, entrance_id=ent_key, side='south')
+        ww = 178 if sk == 'bld_shop_billiard' else 142
+        add_b(name, cat, arch, sk, lv, sx, 3560, ent_id=eid, entrance_id=ent_key, w=ww, side='south')
 
     # =========================================================================
     # GROUND SURFACES (Sidewalks with Curbs, Plazas, Courtyards, Parking)
     # =========================================================================
     surfaces = [
         # Công viên Thống Nhất green park strip at North edge
-        {'x': 0, 'y': 0, 'w': WORLD_W, 'h': 138, 'kind': 'park'},
+        {'x': 0, 'y': 0, 'w': WORLD_W, 'h': 118, 'kind': 'park'},
         # Sidewalks along Đại Cồ Việt
-        {'x': 0, 'y': 138, 'w': WORLD_W, 'h': 36, 'kind': 'sidewalk', 'curb': True},
-        {'x': 0, 'y': 306, 'w': WORLD_W, 'h': 42, 'kind': 'sidewalk', 'curb': True},
+        {'x': 0, 'y': 118, 'w': WORLD_W, 'h': 34, 'kind': 'sidewalk', 'curb': True},
+        {'x': 0, 'y': 286, 'w': WORLD_W, 'h': 38, 'kind': 'sidewalk', 'curb': True},
         # Sidewalks along Giải Phóng
-        {'x': 846, 'y': 348, 'w': 40, 'h': WORLD_H - 348, 'kind': 'sidewalk', 'curb': True},
-        {'x': 1034, 'y': 348, 'w': 44, 'h': WORLD_H - 348, 'kind': 'sidewalk', 'curb': True},
-        # Sidewalks along Phố Tạ Quang Bửu (N-S & E-W branch)
-        {'x': 3650, 'y': 348, 'w': 38, 'h': 3156, 'kind': 'sidewalk', 'curb': True},
-        {'x': 3792, 'y': 348, 'w': 38, 'h': 3156, 'kind': 'sidewalk', 'curb': True},
-        {'x': 3830, 'y': 1296, 'w': 758, 'h': 32, 'kind': 'sidewalk', 'curb': True},
-        {'x': 3830, 'y': 1408, 'w': 758, 'h': 32, 'kind': 'sidewalk', 'curb': True},
-        # Sidewalks along Phố Trần Đại Nghĩa
-        {'x': 4588, 'y': 348, 'w': 38, 'h': WORLD_H - 348, 'kind': 'sidewalk', 'curb': True},
-        {'x': 4734, 'y': 348, 'w': 38, 'h': WORLD_H - 348, 'kind': 'sidewalk', 'curb': True},
-        # Sidewalks along Phố Lê Thanh Nghị
-        {'x': 0, 'y': 3466, 'w': WORLD_W, 'h': 38, 'kind': 'sidewalk', 'curb': True},
-        {'x': 0, 'y': 3616, 'w': WORLD_W, 'h': 44, 'kind': 'sidewalk', 'curb': True},
-        # South alleyway / front promenade along Lê Thanh Nghị shophouses
-        {'x': 0, 'y': 3910, 'w': WORLD_W, 'h': 130, 'kind': 'sidewalk', 'curb': True},
+        {'x': 550, 'y': 324, 'w': 38, 'h': WORLD_H - 324, 'kind': 'sidewalk', 'curb': True},
+        {'x': 732, 'y': 324, 'w': 40, 'h': WORLD_H - 324, 'kind': 'sidewalk', 'curb': True},
+        # Sidewalks along Phố Trần Đại Nghĩa (x = 2830)
+        {'x': 2742, 'y': 324, 'w': 36, 'h': 2900, 'kind': 'sidewalk', 'curb': True},
+        {'x': 2882, 'y': 324, 'w': 38, 'h': 2900, 'kind': 'sidewalk', 'curb': True},
+        # Sidewalks along Phố Tạ Quang Bửu E-W (y = 1690) East of Trần Đại Nghĩa
+        {'x': 2920, 'y': 1608, 'w': 1680, 'h': 30, 'kind': 'sidewalk', 'curb': True},
+        {'x': 2920, 'y': 1742, 'w': 1680, 'h': 32, 'kind': 'sidewalk', 'curb': True},
+        # Sidewalks along Phố Tạ Quang Bửu N-S (x = 3760 north, curving around Stadium x = 4220 south)
+        {'x': 3678, 'y': 324, 'w': 32, 'h': 2096, 'kind': 'sidewalk', 'curb': True},
+        {'x': 3812, 'y': 324, 'w': 32, 'h': 2030, 'kind': 'sidewalk', 'curb': True},
+        {'x': 4145, 'y': 2350, 'w': 30, 'h': 880, 'kind': 'sidewalk', 'curb': True},
+        {'x': 4270, 'y': 2350, 'w': 30, 'h': 880, 'kind': 'sidewalk', 'curb': True},
+        # Sidewalks along Phố Lê Thanh Nghị (y = 3280) + front shophouse urban block
+        {'x': 0, 'y': 3190, 'w': WORLD_W, 'h': 36, 'kind': 'sidewalk', 'curb': True},
+        {'x': 0, 'y': 3334, 'w': WORLD_W, 'h': 46, 'kind': 'sidewalk', 'curb': True},
+        {'x': 0, 'y': 3380, 'w': WORLD_W, 'h': 310, 'kind': 'sidewalk', 'curb': True},
 
         # Bệnh viện Bạch Mai paved hospital courtyard
-        {'x': 120, 'y': 420, 'w': 700, 'h': 2940, 'kind': 'courtyard', 'curb': True},
+        {'x': 75, 'y': 360, 'w': 465, 'h': 2800, 'kind': 'courtyard', 'curb': True},
 
-        # Grand Paved Quảng trường C1 (Cổng Đại Cồ Việt -> C1 -> Tảng Đá Nhà Nấm -> Fountain!)
-        {'x': 1680, 'y': 348, 'w': 1080, 'h': 1040, 'kind': 'plaza', 'curb': True},
-        # Đại lộ Parabol grand brick promenade (from Cổng Parabol -> Hồ Tiền & TQB -> Red Circle Bia đá Cổng TĐN!)
-        {'x': 1078, 'y': 1858, 'w': 2560, 'h': 164, 'kind': 'plaza', 'curb': True},
-        # Thư viện Tạ Quang Bửu grand stone square & lakeside promenade
-        {'x': 2180, 'y': 2020, 'w': 560, 'h': 880, 'kind': 'plaza', 'curb': True},
-        # Hồ Tiền lakeside concrete promenade border
-        {'x': 1620, 'y': 2270, 'w': 540, 'h': 540, 'kind': 'courtyard', 'curb': True},
+        # Grand Paved Quảng trường C1 & Khu C walkways
+        {'x': 1210, 'y': 324, 'w': 950, 'h': 720, 'kind': 'plaza', 'curb': True},
+        {'x': 1720, 'y': 640, 'w': 380, 'h': 1020, 'kind': 'courtyard', 'curb': True},
+        # Đại lộ Parabol grand brick promenade (from Cổng Parabol -> Hồ Tiền -> Bia đá Cổng TĐN!)
+        {'x': 772, 'y': 1618, 'w': 1970, 'h': 142, 'kind': 'plaza', 'curb': True},
+        # Thư viện Tạ Quang Bửu stone square & Hồ Tiền promenade
+        {'x': 1720, 'y': 1760, 'w': 410, 'h': 840, 'kind': 'plaza', 'curb': True},
+        {'x': 1255, 'y': 2005, 'w': 440, 'h': 495, 'kind': 'courtyard', 'curb': True},
         # Cụm Giảng đường D3 – D3-5 – D5 U-shape courtyard & Điểm trông giữ xe D3-D5!
-        {'x': 2830, 'y': 2060, 'w': 780, 'h': 900, 'kind': 'courtyard', 'curb': True},
-        {'x': 2890, 'y': 2290, 'w': 420, 'h': 140, 'kind': 'plaza', 'curb': True},  # Điểm trông giữ xe D3-D5 inside D3-D5 U-bay!
-        {'x': 2840, 'y': 640, 'w': 780, 'h': 1160, 'kind': 'courtyard', 'curb': True},
-        {'x': 3400, 'y': 1320, 'w': 220, 'h': 460, 'kind': 'courtyard', 'curb': True},  # Bãi xe C7 East of C7!
+        {'x': 2170, 'y': 1775, 'w': 555, 'h': 835, 'kind': 'courtyard', 'curb': True},
+        {'x': 2215, 'y': 2010, 'w': 315, 'h': 105, 'kind': 'plaza', 'curb': True},  # Điểm trông giữ xe D3-D5 inside D3-D5 U-bay!
+        # C7 & Bãi xe C7 East of C7
+        {'x': 2180, 'y': 650, 'w': 555, 'h': 945, 'kind': 'courtyard', 'curb': True},
+        {'x': 2575, 'y': 1210, 'w': 155, 'h': 335, 'kind': 'plaza', 'curb': True},  # Bãi xe C7!
         # Cổng Trần Đại Nghĩa stone gateway & Highlands Corner crossing plaza!
-        {'x': 3520, 'y': 1820, 'w': 400, 'h': 260, 'kind': 'plaza', 'curb': True},
-        # Khu KTX B9, B7bis, B8 & Sân bóng rổ KTX courtyard
-        {'x': 3860, 'y': 440, 'w': 700, 'h': 840, 'kind': 'courtyard', 'curb': True},
-        {'x': 3830, 'y': 1405, 'w': 758, 'h': 460, 'kind': 'courtyard', 'curb': True},
-        # Phố Trần Đại Nghĩa & Tạ Quang Bửu dense urban street blocks (tiled pavement, NO empty bare grass!)
-        {'x': 3830, 'y': 2020, 'w': 758, 'h': 1446, 'kind': 'sidewalk'},
-        {'x': 3830, 'y': 1846, 'w': 758, 'h': 32, 'kind': 'sidewalk', 'curb': True},
-        {'x': 3830, 'y': 2002, 'w': 758, 'h': 36, 'kind': 'sidewalk', 'curb': True},
-        {'x': 4772, 'y': 348, 'w': 600, 'h': 3118, 'kind': 'sidewalk'},
-        # Khu Thể thao walkways
-        {'x': 1160, 'y': 2995, 'w': 580, 'h': 465, 'kind': 'courtyard', 'curb': True},
-        {'x': 3140, 'y': 2995, 'w': 460, 'h': 450, 'kind': 'courtyard', 'curb': True},
-        # Official HUSTMap Motorbike Parking Zones (marked paved bays)
-        {'x': 2290, 'y': 2610, 'w': 360, 'h': 110, 'kind': 'courtyard', 'curb': True},  # Điểm trông giữ xe D7-D9
-        {'x': 1340, 'y': 1595, 'w': 280, 'h': 100, 'kind': 'courtyard', 'curb': True},  # Bãi xe C9
-        {'x': 2240, 'y': 1485, 'w': 280, 'h': 100, 'kind': 'courtyard', 'curb': True},  # Nhà xe C5
+        {'x': 2665, 'y': 1595, 'w': 390, 'h': 220, 'kind': 'plaza', 'curb': True},
+        # ĐH Xây dựng & West Trần Đại Nghĩa urban block pavement
+        {'x': 810, 'y': 2680, 'w': 1920, 'h': 500, 'kind': 'courtyard', 'curb': True},
+        {'x': 2210, 'y': 2680, 'w': 510, 'h': 500, 'kind': 'sidewalk'},
+        # Khu KTX Bách Khoa & Đông Tạ Quang Bửu dense urban blocks
+        {'x': 2920, 'y': 360, 'w': 745, 'h': 1235, 'kind': 'courtyard', 'curb': True},
+        {'x': 3845, 'y': 360, 'w': 720, 'h': 1235, 'kind': 'courtyard', 'curb': True},
+        # Highlands – ADCBook – Nhà B1 SoICT – A17 dense block
+        {'x': 2920, 'y': 1775, 'w': 745, 'h': 550, 'kind': 'sidewalk'},
+        {'x': 3300, 'y': 1805, 'w': 345, 'h': 90, 'kind': 'courtyard', 'curb': True},  # Nhà xe B1
+        {'x': 3845, 'y': 1775, 'w': 720, 'h': 550, 'kind': 'courtyard', 'curb': True},
+        # Khu Thể thao (Nhà thi đấu, Bể bơi, Nhà TC, SVĐ) & KTX A2-A3 walkways
+        {'x': 2920, 'y': 2365, 'w': 1220, 'h': 815, 'kind': 'courtyard', 'curb': True},
+        {'x': 4305, 'y': 2365, 'w': 260, 'h': 815, 'kind': 'sidewalk'},
+        # Official HUSTMap Motorbike Parking Zones
+        {'x': 1765, 'y': 2305, 'w': 320, 'h': 72, 'kind': 'plaza', 'curb': True},  # Điểm trông giữ xe D7-D9
+        {'x': 875, 'y': 1150, 'w': 260, 'h': 120, 'kind': 'courtyard', 'curb': True},  # Bãi xe C9
+        {'x': 1755, 'y': 1370, 'w': 280, 'h': 56, 'kind': 'courtyard', 'curb': True},  # Nhà xe C5
     ]
 
     # =========================================================================
-    # ROADS (Clean Hanoi Street Network + Campus Avenues)
+    # ROADS (Exact Google Maps Hanoi Arterial & Campus Street Network)
     # =========================================================================
     roads = [
-        # Major Hanoi Arterials (Real HUSTMap alignment: Phố Trần Đại Nghĩa borders East side of C7 & D3-D5!)
-        {'id': 1, 'name': 'Đường Đại Cồ Việt', 'highway': 'primary', 'points': [[0, 240], [WORLD_W, 240]]},
-        {'id': 2, 'name': 'Đường Giải Phóng', 'highway': 'primary', 'points': [[960, 240], [960, WORLD_H]]},
-        {'id': 3, 'name': 'Phố Lê Thanh Nghị', 'highway': 'secondary', 'points': [[0, 3560], [WORLD_W, 3560]]},
-        {'id': 4, 'name': 'Phố Trần Đại Nghĩa', 'highway': 'secondary', 'points': [[3740, 240], [3740, 3560]]},
-        {'id': 5, 'name': 'Phố Tạ Quang Bửu (Nhánh KTX B9)', 'highway': 'tertiary', 'points': [[3740, 1368], [4680, 1368]]},
-        {'id': 6, 'name': 'Phố Tạ Quang Bửu', 'highway': 'secondary', 'points': [[3740, 1940], [WORLD_W, 1940]]},
-        {'id': 7, 'name': 'Phố Tạ Quang Bửu – Bạch Mai', 'highway': 'secondary', 'points': [[4680, 240], [4680, WORLD_H]]},
+        {'id': 1, 'name': 'Đường Đại Cồ Việt', 'highway': 'primary', 'points': [[0, 220], [WORLD_W, 220]]},
+        {'id': 2, 'name': 'Đường Giải Phóng', 'highway': 'primary', 'points': [[660, 220], [660, WORLD_H]]},
+        {'id': 3, 'name': 'Phố Lê Thanh Nghị', 'highway': 'secondary', 'points': [[0, 3280], [WORLD_W, 3280]]},
+        {'id': 4, 'name': 'Phố Trần Đại Nghĩa', 'highway': 'secondary', 'points': [[2830, 220], [2830, 3280]]},
+        {'id': 5, 'name': 'Phố Tạ Quang Bửu', 'highway': 'secondary', 'points': [[2830, 1690], [WORLD_W, 1690]]},
+        {'id': 6, 'name': 'Phố Tạ Quang Bửu (Đoạn KTX – SVĐ)', 'highway': 'secondary', 'points': [[3760, 220], [3760, 2380], [4220, 2380], [4220, 3280]]},
 
-        # Campus Internal Avenues & Paved Streets
-        {'id': 10, 'name': 'Đại lộ Parabol – Cổng Trần Đại Nghĩa', 'highway': 'tertiary', 'points': [[1035, 1940], [3740, 1940]]},
-        {'id': 11, 'name': 'Trục Quảng trường C1', 'highway': 'residential', 'points': [[2240, 310], [2240, 620]]},
-        {'id': 12, 'name': 'Đường nội bộ Khu C–TQB', 'highway': 'residential', 'points': [[2220, 1180], [2220, 2000]]},
-        {'id': 13, 'name': 'Đường nội bộ C7–D3–Thể thao', 'highway': 'residential', 'points': [[2760, 440], [2760, 3500]]},
-        {'id': 14, 'name': 'Đường nội bộ Nam TQB – D7', 'highway': 'residential', 'points': [[1100, 2980], [3740, 2980]]},
-        {'id': 16, 'name': 'Đường ven C2–C3–D6–D8', 'highway': 'service', 'points': [[1120, 480], [1120, 3480]]},
-        {'id': 17, 'name': 'Ngõ sau KTX B9', 'highway': 'service', 'points': [[3792, 760], [4625, 760]]},
-        # Neighborhood alleys (Ngõ Hà Nội) inside Trần Đại Nghĩa & Lê Thanh Nghị
-        {'id': 18, 'name': 'Ngõ 40 Tạ Quang Bửu', 'highway': 'footway', 'points': [[3792, 2320], [4625, 2320]]},
-        {'id': 19, 'name': 'Ngõ 30 Tạ Quang Bửu', 'highway': 'footway', 'points': [[3792, 2760], [4625, 2760]]},
-        {'id': 20, 'name': 'Ngõ Tự Do', 'highway': 'footway', 'points': [[4734, 1800], [5380, 1800]]},
-        {'id': 21, 'name': 'Ngõ Trần Đại Nghĩa', 'highway': 'footway', 'points': [[4734, 2800], [5380, 2800]]},
-        {'id': 22, 'name': 'Đường nội bộ BV Bạch Mai', 'highway': 'service', 'points': [[780, 520], [780, 3440]]},
-        {'id': 23, 'name': 'Cổng BV Bạch Mai', 'highway': 'residential', 'points': [[440, 1940], [960, 1940]]},
+        # Campus Internal Avenues & Streets
+        {'id': 10, 'name': 'Đại lộ Parabol – Cổng Trần Đại Nghĩa', 'highway': 'tertiary', 'points': [[730, 1690], [2830, 1690]]},
+        {'id': 11, 'name': 'Trục Quảng trường C1', 'highway': 'residential', 'points': [[1455, 290], [1455, 480]]},
+        {'id': 12, 'name': 'Đường nội bộ Khu C–TQB', 'highway': 'residential', 'points': [[1695, 760], [1695, 1690]]},
+        {'id': 13, 'name': 'Đường nội bộ C7–D3', 'highway': 'residential', 'points': [[2145, 360], [2145, 2650]]},
+        {'id': 14, 'name': 'Đường nội bộ D8–D9–D7', 'highway': 'residential', 'points': [[790, 2650], [2830, 2650]]},
+        {'id': 16, 'name': 'Đường ven C2–C9–D2–D8', 'highway': 'service', 'points': [[790, 380], [790, 3190]]},
+        {'id': 17, 'name': 'Ngõ sau KTX B9', 'highway': 'service', 'points': [[2920, 668], [3700, 668]]},
+        {'id': 18, 'name': 'Ngõ nội bộ KTX B6–B9–B8', 'highway': 'service', 'points': [[3325, 360], [3325, 1650]]},
+        {'id': 19, 'name': 'Đường nội bộ B1–Thể thao', 'highway': 'service', 'points': [[2885, 2345], [3735, 2345]]},
+        {'id': 20, 'name': 'Ngõ 40 Tạ Quang Bửu', 'highway': 'footway', 'points': [[3815, 1005], [4560, 1005]]},
+        {'id': 21, 'name': 'Ngõ Bạch Mai – Nhà A17', 'highway': 'footway', 'points': [[3815, 2065], [4560, 2065]]},
+        {'id': 22, 'name': 'Đường nội bộ BV Bạch Mai', 'highway': 'service', 'points': [[515, 380], [515, 3180]]},
+        {'id': 23, 'name': 'Cổng BV Bạch Mai', 'highway': 'residential', 'points': [[280, 1690], [660, 1690]]},
     ]
 
     # =========================================================================
     # ZEBRA CROSSWALKS AT INTERSECTIONS
     # =========================================================================
     crosswalks = [
-        # Đại Cồ Việt × Giải Phóng
-        {'x': 1068, 'y': 178, 'w': 32, 'h': 124, 'orientation': 'vertical'},
-        {'x': 896, 'y': 332, 'w': 128, 'h': 32, 'orientation': 'horizontal'},
-        # Cổng Đại Cồ Việt crossing
-        {'x': 2200, 'y': 178, 'w': 80, 'h': 124, 'orientation': 'vertical'},
-        # Cổng Parabol crossing on Giải Phóng
-        {'x': 896, 'y': 1895, 'w': 128, 'h': 90, 'orientation': 'horizontal'},
-        # Giải Phóng × Lê Thanh Nghị
-        {'x': 896, 'y': 3452, 'w': 128, 'h': 36, 'orientation': 'horizontal'},
-        {'x': 1066, 'y': 3508, 'w': 36, 'h': 104, 'orientation': 'vertical'},
-        # Trần Đại Nghĩa × Đại Cồ Việt
-        {'x': 3696, 'y': 330, 'w': 88, 'h': 32, 'orientation': 'horizontal'},
-        # Trần Đại Nghĩa × KTX B9 branch
-        {'x': 3696, 'y': 1272, 'w': 88, 'h': 32, 'orientation': 'horizontal'},
-        # Trần Đại Nghĩa × Cổng Trần Đại Nghĩa (Red Circle!) / Highlands Corner!
-        {'x': 3696, 'y': 1895, 'w': 88, 'h': 90, 'orientation': 'horizontal'},
-        {'x': 3824, 'y': 1888, 'w': 34, 'h': 104, 'orientation': 'vertical'},
-        # Trần Đại Nghĩa × Lê Thanh Nghị
-        {'x': 3696, 'y': 3454, 'w': 88, 'h': 34, 'orientation': 'horizontal'},
-        {'x': 3616, 'y': 3508, 'w': 34, 'h': 104, 'orientation': 'vertical'},
-        {'x': 3824, 'y': 3508, 'w': 34, 'h': 104, 'orientation': 'vertical'},
-        # Tạ Quang Bửu × Bạch Mai
-        {'x': 4634, 'y': 1888, 'w': 92, 'h': 104, 'orientation': 'horizontal'},
-        # Phố Bạch Mai × Lê Thanh Nghị
-        {'x': 4634, 'y': 3454, 'w': 92, 'h': 34, 'orientation': 'horizontal'},
-        {'x': 4554, 'y': 3508, 'w': 34, 'h': 104, 'orientation': 'vertical'},
-        {'x': 4766, 'y': 3508, 'w': 34, 'h': 104, 'orientation': 'vertical'},
+        {'x': 746, 'y': 164, 'w': 32, 'h': 112, 'orientation': 'vertical'},
+        {'x': 598, 'y': 306, 'w': 124, 'h': 32, 'orientation': 'horizontal'},
+        {'x': 1415, 'y': 164, 'w': 80, 'h': 112, 'orientation': 'vertical'},
+        {'x': 598, 'y': 1645, 'w': 124, 'h': 90, 'orientation': 'horizontal'},
+        {'x': 598, 'y': 3176, 'w': 124, 'h': 34, 'orientation': 'horizontal'},
+        {'x': 746, 'y': 3230, 'w': 34, 'h': 100, 'orientation': 'vertical'},
+        # Trần Đại Nghĩa intersections
+        {'x': 2786, 'y': 306, 'w': 88, 'h': 32, 'orientation': 'horizontal'},
+        {'x': 2786, 'y': 1645, 'w': 88, 'h': 90, 'orientation': 'horizontal'},  # Bia đá <-> Highlands corner!
+        {'x': 2904, 'y': 1640, 'w': 32, 'h': 100, 'orientation': 'vertical'},
+        {'x': 2786, 'y': 3180, 'w': 88, 'h': 34, 'orientation': 'horizontal'},
+        {'x': 2716, 'y': 3230, 'w': 34, 'h': 100, 'orientation': 'vertical'},
+        {'x': 2904, 'y': 3230, 'w': 34, 'h': 100, 'orientation': 'vertical'},  # Crossing to Billiards Phú Kỳ!
+        # Tạ Quang Bửu intersections
+        {'x': 3716, 'y': 1640, 'w': 88, 'h': 100, 'orientation': 'horizontal'},
+        {'x': 4176, 'y': 3180, 'w': 88, 'h': 34, 'orientation': 'horizontal'},
+        {'x': 4096, 'y': 3230, 'w': 34, 'h': 100, 'orientation': 'vertical'},
+        {'x': 4300, 'y': 3230, 'w': 34, 'h': 100, 'orientation': 'vertical'},
     ]
 
     # =========================================================================
-    # WATERS (Hồ Tiền) & LEISURES (Sân vận động Bách Khoa, Sân bóng rổ KTX)
+    # WATERS (Hồ Tiền) & LEISURES (Sân vận động, Sân bóng rổ KTX, CV Thống Nhất)
     # =========================================================================
     waters = [
         {
             'id': 9001,
             'name': 'Hồ Tiền (ĐH Bách khoa Hà Nội)',
             'kind': 'water',
-            'polygon': rect_poly(1680, 2330, 2110, 2760),
-            'center': [1895.0, 2545.0],
+            'polygon': rect_poly(1305, 2045, 1650, 2455),
+            'center': [1477.5, 2250.0],
         },
     ]
 
@@ -467,58 +458,62 @@ def main() -> None:
             'id': 9101,
             'name': 'Sân vận động Bách Khoa',
             'kind': 'stadium',
-            'polygon': rect_poly(1860, 3035, 3020, 3425),
-            'center': [2440.0, 3230.0],
+            'polygon': rect_poly(3310, 2680, 4135, 3165),
+            'center': [3722.5, 2922.5],
         },
         {
             'id': 9103,
             'name': 'Sân bóng rổ KTX Bách Khoa',
             'kind': 'stadium',
-            'polygon': rect_poly(4330, 1440, 4565, 1680),
-            'center': [4447.5, 1560.0],
+            'polygon': rect_poly(2975, 905, 3275, 1060),
+            'center': [3125.0, 982.5],
         },
         {
             'id': 9102,
             'name': 'Công viên Thống Nhất',
             'kind': 'park',
-            'polygon': rect_poly(0, 0, WORLD_W, 134),
-            'center': [WORLD_W / 2, 67.0],
+            'polygon': rect_poly(0, 0, WORLD_W, 114),
+            'center': [WORLD_W / 2, 57.0],
         },
     ]
 
     # =========================================================================
-    # CAMPUS & HOSPITAL PERIMETER WROUGHT-IRON FENCES (with wide open gates!)
+    # CAMPUS & HOSPITAL PERIMETER WROUGHT-IRON FENCES (with gates + climbable!)
     # =========================================================================
     fences = [
-        # North campus fence along Đại Cồ Việt (gap at Cổng Đại Cồ Việt x=2120..2350)
-        {'x1': 1085, 'y1': 356, 'x2': 2120, 'y2': 356, 'style': 'campus'},
-        {'x1': 2350, 'y1': 356, 'x2': 3645, 'y2': 356, 'style': 'campus'},
-        # West campus fence along Giải Phóng (connects cleanly to Cổng Parabol pillars, never on road!)
-        {'x1': 1085, 'y1': 356, 'x2': 1085, 'y2': 1848, 'style': 'campus'},
-        {'x1': 1085, 'y1': 2032, 'x2': 1085, 'y2': 3455, 'style': 'campus'},
-        # East campus boundary along Phố Trần Đại Nghĩa (wide gates at C7/B9 & Cổng Trần Đại Nghĩa y=1830..2050!)
-        {'x1': 3645, 'y1': 356, 'x2': 3645, 'y2': 740, 'style': 'campus'},
-        {'x1': 3645, 'y1': 920, 'x2': 3645, 'y2': 1830, 'style': 'campus'},
-        {'x1': 3645, 'y1': 2050, 'x2': 3645, 'y2': 3455, 'style': 'campus'},
-        # South campus fence along Lê Thanh Nghị (openings near stadium & Trần Đại Nghĩa)
-        {'x1': 1085, 'y1': 3455, 'x2': 2360, 'y2': 3455, 'style': 'campus'},
-        {'x1': 2560, 'y1': 3455, 'x2': 3645, 'y2': 3455, 'style': 'campus'},
-        # Hospital perimeter along Giải Phóng West (gap at main hospital gate y=1880..2010)
-        {'x1': 840, 'y1': 356, 'x2': 840, 'y2': 1870, 'style': 'hospital'},
-        {'x1': 840, 'y1': 2020, 'x2': 840, 'y2': 3455, 'style': 'hospital'},
-        # KTX B9 back night-climb fence WITH A REAL BROKEN-BAR HOLE at x=4118..4162!
-        {'x1': 3840, 'y1': 792, 'x2': 4118, 'y2': 792, 'style': 'campus'},
-        {'x1': 4162, 'y1': 792, 'x2': 4565, 'y2': 792, 'style': 'campus'},
+        # North campus fence along Đại Cồ Việt (gap at Cổng Đại Cồ Việt x=1360..1555)
+        {'x1': 774, 'y1': 332, 'x2': 1360, 'y2': 332, 'style': 'campus'},
+        {'x1': 1555, 'y1': 332, 'x2': 2736, 'y2': 332, 'style': 'campus'},
+        # West campus fence along Giải Phóng (connects cleanly to Cổng Parabol at x=774, never on road!)
+        {'x1': 774, 'y1': 332, 'x2': 774, 'y2': 1605, 'style': 'campus'},
+        {'x1': 774, 'y1': 1775, 'x2': 774, 'y2': 2610, 'style': 'campus'},
+        # East Main Campus boundary along Phố Trần Đại Nghĩa (wide gates at C7 & Bia đá Cổng Trần Đại Nghĩa!)
+        {'x1': 2736, 'y1': 332, 'x2': 2736, 'y2': 1230, 'style': 'campus'},
+        {'x1': 2736, 'y1': 1390, 'x2': 2736, 'y2': 1595, 'style': 'campus'},
+        {'x1': 2736, 'y1': 1785, 'x2': 2736, 'y2': 2610, 'style': 'campus'},
+        # South Main Campus fence separating D8/D9/D7 from ĐH Xây dựng (openings near TQB & D8/D7)
+        {'x1': 774, 'y1': 2610, 'x2': 1840, 'y2': 2610, 'style': 'campus'},
+        {'x1': 2010, 'y1': 2610, 'x2': 2736, 'y2': 2610, 'style': 'campus'},
+        # East Sports Complex perimeter along Lê Thanh Nghị & Trần Đại Nghĩa (openings to Sân VĐ & Nhà thi đấu)
+        {'x1': 2920, 'y1': 2365, 'x2': 2920, 'y2': 2565, 'style': 'campus'},
+        {'x1': 2920, 'y1': 2710, 'x2': 2920, 'y2': 3182, 'style': 'campus'},
+        {'x1': 2920, 'y1': 3182, 'x2': 3620, 'y2': 3182, 'style': 'campus'},
+        {'x1': 3825, 'y1': 3182, 'x2': 4135, 'y2': 3182, 'style': 'campus'},
+        # Hospital perimeter along Giải Phóng West (gap at main hospital gate y=1610..1770)
+        {'x1': 544, 'y1': 332, 'x2': 544, 'y2': 1610, 'style': 'hospital'},
+        {'x1': 544, 'y1': 1770, 'x2': 544, 'y2': 3182, 'style': 'hospital'},
+        # KTX B9 back night-climb fence WITH A REAL BROKEN-BAR HOLE at x=3472..3518!
+        {'x1': 3350, 'y1': 715, 'x2': 3472, 'y2': 715, 'style': 'campus'},
+        {'x1': 3518, 'y1': 715, 'x2': 3665, 'y2': 715, 'style': 'campus'},
         # Công viên Thống Nhất fence
-        {'x1': 20, 'y1': 134, 'x2': WORLD_W - 20, 'y2': 134, 'style': 'park'},
+        {'x1': 20, 'y1': 114, 'x2': WORLD_W - 20, 'y2': 114, 'style': 'park'},
     ]
 
     # =========================================================================
-    # ICONIC LANDMARKS (Preserving ALL IDs + Official HUSTMap Parkings!)
+    # ICONIC LANDMARKS (All IDs preserved, synced to Google Maps positions!)
     # =========================================================================
-    # Placed cleanly on campus entrance plaza edge (x=1175), completely clear of Giải Phóng road (x=890..1030)
-    parabol_pos = [1175.0, 1940.0]
-    spawn_pos = [1305.0, 1940.0]
+    parabol_pos = [845.0, 1690.0]
+    spawn_pos = [965.0, 1690.0]
 
     landmarks = [
         {
@@ -533,167 +528,166 @@ def main() -> None:
             'id': 'gate_dcv',
             'name': 'Cổng Đại Cồ Việt (Số 1 Đại Cồ Việt)',
             'kind': 'gate',
-            'x': 2240.0,
-            'y': 370.0,
+            'x': 1455.0,
+            'y': 315.0,
             'description': 'Cổng chính phía Bắc hướng ra đường Đại Cồ Việt và Công viên Thống Nhất.',
         },
         {
             'id': 'gate_tdn',
             'name': 'Bia đá Cổng Trần Đại Nghĩa',
             'kind': 'monument',
-            'x': 3595.0,
-            'y': 2005.0,
-            'description': 'Bia đá khắc chữ "ĐẠI HỌC BÁCH KHOA HÀ NỘI" ngay cửa ngõ Cổng Trần Đại Nghĩa giữa cụm C7/Bãi xe C7 và D3/D3-5, nhìn thẳng ra góc Highlands Coffee.',
+            'x': 2705.0,
+            'y': 1700.0,
+            'description': 'Bia đá khắc chữ "ĐẠI HỌC BÁCH KHOA HÀ NỘI" ngay Cổng Trần Đại Nghĩa giữa cụm C7/Bãi xe C7 và D3/D3-5, đối diện góc Highlands Coffee & ADCBook.',
         },
         {
             'id': 'tang_da_nha_nam',
             'name': 'Tảng Đá Nhà Nấm (Sân C1–C2)',
             'kind': 'monument',
-            'x': 2240.0,
-            'y': 1040.0,
+            'x': 1455.0,
+            'y': 735.0,
             'description': 'Tảng đá biểu tượng khắc chữ ĐẠI HỌC BÁCH KHOA HÀ NỘI nằm giữa sân C1–Nhà Nấm — góc check-in quen thuộc của sinh viên Bách Khoa.',
         },
         {
             'id': 'gate_b9',
             'name': 'Cổng KTX B9 (Phố Tạ Quang Bửu)',
             'kind': 'gate',
-            'x': 4140.0,
-            'y': 1292.0,
+            'x': 3495.0,
+            'y': 1095.0,
             'description': 'Cổng vào khu Ký túc xá B9 – đóng cửa lúc 23h00 hàng đêm.',
         },
         {
             'id': 'fence_b9',
             'name': 'Lỗ hổng song sắt KTX B9',
             'kind': 'fence',
-            'x': 4140.0,
-            'y': 792.0,
+            'x': 3495.0,
+            'y': 715.0,
             'description': 'Khe song sắt bị uốn cong phía sau tòa KTX B9 — canh nhịp đèn pin bảo vệ sau 23h rồi bấm [C] chui qua!',
         },
         {
             'id': 'svd_bk',
             'name': 'Sân vận động Bách Khoa',
             'kind': 'sport',
-            'x': 2440.0,
-            'y': 3230.0,
-            'description': 'Sân bóng đá & khu thể thao Bách khoa – nơi luyện thể lực và diễn ra các giải sinh viên.',
+            'x': 3722.5,
+            'y': 2922.5,
+            'description': 'Sân vận động Bách Khoa nằm phía Đông phố Trần Đại Nghĩa, tiếp giáp Bể bơi Bách Khoa, Nhà TC và phố Lê Thanh Nghị.',
         },
         {
             'id': 'svd_ktx',
             'name': 'Sân bóng rổ KTX Bách Khoa',
             'kind': 'sport',
-            'x': 4447.5,
-            'y': 1560.0,
-            'description': 'Sân bóng rổ KTX nằm phía Đông đường Trần Đại Nghĩa, giữa khu KTX B7bis–B8–B9.',
+            'x': 3125.0,
+            'y': 982.5,
+            'description': 'Sân bóng rổ KTX nằm giữa tòa KTX B7 và B7bis, sát mặt đường Trần Đại Nghĩa.',
         },
         {
             'id': 'bv_bachmai',
             'name': 'Bệnh viện Bạch Mai (78 Giải Phóng)',
             'kind': 'hospital',
-            'x': 740.0,
-            'y': 1940.0,
+            'x': 475.0,
+            'y': 1690.0,
             'description': 'Cụm Bệnh viện Bạch Mai phía Tây đường Giải Phóng, đối diện Cổng Parabol.',
         },
         {
             'id': 'parking_c7',
             'name': 'Bãi xe C7',
             'kind': 'parking',
-            'x': 3510.0,
-            'y': 1580.0,
+            'x': 2645.0,
+            'y': 1380.0,
             'description': 'Bãi gửi xe máy phía Đông Tòa nhà C7, ngay phía Bắc Bia đá Cổng Trần Đại Nghĩa (6:00–21:00).',
         },
         {
             'id': 'parking_d3d5',
             'name': 'Điểm trông giữ xe D3 – D5',
             'kind': 'parking',
-            'x': 3100.0,
-            'y': 2360.0,
+            'x': 2380.0,
+            'y': 2065.0,
             'description': 'Bãi gửi xe máy nằm lọt giữa hai dãy D3 và D5, sát dãy nối D3-5 (6:00–21:00 • 2.000đ thẻ SV / 3.000đ không thẻ).',
         },
         {
             'id': 'parking_d7d9',
             'name': 'Điểm trông giữ xe D7 – D9',
             'kind': 'parking',
-            'x': 2470.0,
-            'y': 2665.0,
+            'x': 1925.0,
+            'y': 2345.0,
             'description': 'Bãi gửi xe máy phía Nam Thư viện Tạ Quang Bửu (6:00–21:00).',
         },
         {
             'id': 'parking_c5',
             'name': 'Nhà xe C5',
             'kind': 'parking',
-            'x': 2380.0,
-            'y': 1535.0,
+            'x': 1895.0,
+            'y': 1395.0,
             'description': 'Nhà xe máy có mái che giữa Nhà C5 và C10 (6:00–21:00).',
         },
         {
             'id': 'parking_c9',
             'name': 'Bãi xe C9',
             'kind': 'parking',
-            'x': 1480.0,
-            'y': 1645.0,
+            'x': 1005.0,
+            'y': 1210.0,
             'description': 'Bãi gửi xe khu C9 – phía Tây Quảng trường Ngã 5 (6:00–21:00).',
         },
     ]
 
     # =========================================================================
-    # DYNAMIC LOCATION ZONES (Clean, Accurate Top Location Banner!)
+    # DYNAMIC LOCATION ZONES (Synced to Google Maps Geometry!)
     # =========================================================================
     zones = [
-        {'name': 'Bệnh viện Bạch Mai • Đường Giải Phóng', 'x': 0, 'y': 340, 'w': 860, 'h': 3140},
-        {'name': 'Công viên Thống Nhất • Đường Đại Cồ Việt', 'x': 0, 'y': 0, 'w': WORLD_W, 'h': 345},
-        {'name': 'Cổng Parabol • Đường Giải Phóng', 'x': 860, 'y': 1760, 'w': 480, 'h': 360},
-        {'name': 'Đường Giải Phóng', 'x': 850, 'y': 345, 'w': 230, 'h': 3855},
-        {'name': 'Quảng trường C1 — ĐH Bách khoa Hà Nội', 'x': 1660, 'y': 345, 'w': 1100, 'h': 1520},
-        {'name': 'Khu Giảng đường C7 – Bãi xe C7', 'x': 2760, 'y': 345, 'w': 900, 'h': 1480},
-        {'name': 'Cổng Trần Đại Nghĩa (Bia đá) & Góc Highlands Coffee', 'x': 3480, 'y': 1810, 'w': 560, 'h': 420},
-        {'name': 'Khu Ký túc xá B7bis – B8 – B9 • Phố Trần Đại Nghĩa', 'x': 3800, 'y': 345, 'w': 800, 'h': 1520},
-        {'name': 'Hồ Tiền, Nhà Cựu SV & Thư viện Tạ Quang Bửu', 'x': 1140, 'y': 2020, 'w': 1620, 'h': 940},
-        {'name': 'Cụm Giảng đường D3 – D3-5 – D5', 'x': 2760, 'y': 2020, 'w': 900, 'h': 960},
-        {'name': 'Sân vận động & Khu Thể thao Bách Khoa', 'x': 1100, 'y': 2980, 'w': 2540, 'h': 500},
-        {'name': 'Phố Trần Đại Nghĩa – Tạ Quang Bửu (SoICT B1 / ADCBook)', 'x': 3640, 'y': 1885, 'w': 950, 'h': 1600},
-        {'name': 'Phố Tạ Quang Bửu – Khu phố Sinh viên', 'x': 4590, 'y': 345, 'w': 810, 'h': 3140},
-        {'name': 'Phố Lê Thanh Nghị — Khu Công nghệ & Bi-a', 'x': 0, 'y': 3480, 'w': WORLD_W, 'h': 720},
-        {'name': 'Khuôn viên ĐH Bách khoa Hà Nội', 'x': 1080, 'y': 345, 'w': 2580, 'h': 3140},
+        {'name': 'Bệnh viện Bạch Mai • Đường Giải Phóng', 'x': 0, 'y': 324, 'w': 560, 'h': 2860},
+        {'name': 'Công viên Thống Nhất • Đường Đại Cồ Việt', 'x': 0, 'y': 0, 'w': WORLD_W, 'h': 324},
+        {'name': 'Cổng Parabol • Đường Giải Phóng', 'x': 560, 'y': 1520, 'w': 430, 'h': 340},
+        {'name': 'Đường Giải Phóng', 'x': 560, 'y': 324, 'w': 210, 'h': WORLD_H - 324},
+        {'name': 'Quảng trường C1 & Dãy C2–C3–C4–C5–C10', 'x': 774, 'y': 324, 'w': 1370, 'h': 1300},
+        {'name': 'Khu Giảng đường C7 – Bãi xe C7', 'x': 2145, 'y': 324, 'w': 595, 'h': 1280},
+        {'name': 'Cổng Trần Đại Nghĩa (Bia đá) & Góc Highlands Coffee', 'x': 2600, 'y': 1560, 'w': 560, 'h': 360},
+        {'name': 'Khu Ký túc xá B5–B9–B13 • Phố Tạ Quang Bửu', 'x': 2915, 'y': 324, 'w': 1685, 'h': 1300},
+        {'name': 'Hồ Tiền, VDZ & Thư viện Tạ Quang Bửu', 'x': 774, 'y': 1760, 'w': 1370, 'h': 860},
+        {'name': 'Cụm Giảng đường D3 – D3-5 – D5 – D7', 'x': 2145, 'y': 1760, 'w': 595, 'h': 860},
+        {'name': 'Trường ĐH Xây dựng Hà Nội & Phố Trần Đại Nghĩa', 'x': 774, 'y': 2650, 'w': 1970, 'h': 550},
+        {'name': 'Nhà B1 (SoICT) • ADCBook • Highlands Coffee', 'x': 2915, 'y': 1750, 'w': 1685, 'h': 600},
+        {'name': 'Sân vận động, Bể bơi & Nhà thi đấu Bách Khoa', 'x': 2915, 'y': 2350, 'w': 1685, 'h': 850},
+        {'name': 'Phố Lê Thanh Nghị — Khu Công nghệ & Billiards Phú Kỳ', 'x': 0, 'y': 3200, 'w': WORLD_W, 'h': 600},
+        {'name': 'Khuôn viên ĐH Bách khoa Hà Nội', 'x': 774, 'y': 324, 'w': 1970, 'h': 2300},
     ]
 
     # =========================================================================
-    # CURATED STREET TREES, CAMPUS SHADE, LAMPS, MOTORBIKES & STREET LIFE
+    # CURATED STREET TREES, SHADE, LAMPS, MOTORBIKES & STREET LIFE
     # =========================================================================
     road_half_width = {
-        'primary': 76, 'secondary': 62, 'tertiary': 48,
-        'residential': 36, 'service': 26, 'footway': 18,
+        'primary': 72, 'secondary': 56, 'tertiary': 44,
+        'residential': 34, 'service': 24, 'footway': 16,
     }
 
-    def is_clear_spot(px: float, py: float, pad: float = 28.0, min_dist: float = 64.0, existing_pts: list = []) -> bool:
-        if px < 40 or px > WORLD_W - 40 or py < 36 or py > WORLD_H - 40:
+    def is_clear_spot(px: float, py: float, pad: float = 24.0, min_dist: float = 58.0, existing_pts: list = []) -> bool:
+        if px < 32 or px > WORLD_W - 32 or py < 28 or py > WORLD_H - 32:
             return False
         for b in buildings:
             bx0, by0, bx1, by1 = b['bounds']
-            # Also leave space slightly above base_y for sprite visual clearance
-            if (bx0 - pad) <= px <= (bx1 + pad) and (by0 - pad - 34) <= py <= (by1 + pad):
+            if (bx0 - pad) <= px <= (bx1 + pad) and (by0 - pad - 24) <= py <= (by1 + pad):
                 return False
             if b.get('entrance'):
-                if math.hypot(px - b['entrance'][0], py - b['entrance'][1]) < 56:
+                if math.hypot(px - b['entrance'][0], py - b['entrance'][1]) < 46:
                     return False
         for w in waters:
             xs = [p[0] for p in w['polygon']]
             ys = [p[1] for p in w['polygon']]
-            if (min(xs) - 24) <= px <= (max(xs) + 24) and (min(ys) - 24) <= py <= (max(ys) + 24):
+            if (min(xs) - 20) <= px <= (max(xs) + 20) and (min(ys) - 20) <= py <= (max(ys) + 20):
                 return False
         for l in leisures:
             if l['kind'] == 'stadium':
                 xs = [p[0] for p in l['polygon']]
                 ys = [p[1] for p in l['polygon']]
-                if (min(xs) - 18) <= px <= (max(xs) + 18) and (min(ys) - 18) <= py <= (max(ys) + 18):
+                if (min(xs) - 16) <= px <= (max(xs) + 16) and (min(ys) - 16) <= py <= (max(ys) + 16):
                     return False
         for r in roads:
-            rw = road_half_width.get(r['highway'], 20) + pad * 0.4
+            rw = road_half_width.get(r['highway'], 20) + pad * 0.35
             pts_r = r['points']
             for i in range(len(pts_r) - 1):
                 if dist_point_to_seg(px, py, pts_r[i][0], pts_r[i][1], pts_r[i + 1][0], pts_r[i + 1][1]) < rw:
                     return False
         for lm in landmarks:
-            if math.hypot(px - lm['x'], py - lm['y']) < 54:
+            if math.hypot(px - lm['x'], py - lm['y']) < 46:
                 return False
         for ex, ey in existing_pts:
             if math.hypot(px - ex, py - ey) < min_dist:
@@ -703,58 +697,54 @@ def main() -> None:
     trees = []
     tree_pts: list[tuple[float, float]] = []
 
-    def try_add_tree(tx: float, ty: float, kind: str, min_d: float = 68.0, pad: float = 20.0):
+    def try_add_tree(tx: float, ty: float, kind: str, min_d: float = 64.0, pad: float = 16.0):
         if is_clear_spot(tx, ty, pad=pad, min_dist=min_d, existing_pts=tree_pts):
             trees.append({'x': round(tx, 1), 'y': round(ty, 1), 'kind': kind})
             tree_pts.append((tx, ty))
 
-    # 1) Iconic tree-lined Hanoi boulevards (Đại Cồ Việt, Giải Phóng, Parabol Ave, Tạ Quang Bửu, Trần Đại Nghĩa, Lê Thanh Nghị)
-    for x in range(120, int(WORLD_W) - 100, 175):
-        try_add_tree(x, 86, 'flamboyant' if x % 350 == 120 else 'big', 72, 12)
-        try_add_tree(x + 40, 152, 'big', 72, 10)
-        try_add_tree(x, 336, 'flamboyant' if (x // 175) % 3 == 0 else 'big', 72, 10)
-    for y in range(440, int(WORLD_H) - 140, 190):
-        try_add_tree(862, y, 'big', 72, 10)
-        try_add_tree(1058, y, 'flamboyant' if (y // 190) % 3 == 1 else 'big', 72, 10)
-        try_add_tree(3666, y, 'big', 76, 10)
-        try_add_tree(4606, y, 'flamboyant' if (y // 190) % 3 == 0 else 'big', 76, 10)
-        try_add_tree(4756, y, 'big', 76, 10)
-    for x in range(1140, int(WORLD_W) - 100, 195):
-        try_add_tree(x, 3482, 'big', 76, 10)
-        try_add_tree(x + 60, 3638, 'flamboyant' if (x // 195) % 3 == 0 else 'big', 76, 10)
+    # Tree-lined Hanoi boulevards (Đại Cồ Việt, Giải Phóng, Trần Đại Nghĩa, Tạ Quang Bửu, Lê Thanh Nghị)
+    for x in range(100, int(WORLD_W) - 80, 165):
+        try_add_tree(x, 70, 'flamboyant' if x % 330 == 100 else 'big', 66, 10)
+        try_add_tree(x + 35, 134, 'big', 66, 8)
+        try_add_tree(x, 312, 'flamboyant' if (x // 165) % 3 == 0 else 'big', 66, 8)
+    for y in range(400, int(WORLD_H) - 140, 180):
+        try_add_tree(566, y, 'big', 68, 8)
+        try_add_tree(752, y, 'flamboyant' if (y // 180) % 3 == 1 else 'big', 68, 8)
+        try_add_tree(2760, y, 'big', 70, 8)
+        try_add_tree(2902, y, 'flamboyant' if (y // 180) % 3 == 0 else 'big', 70, 8)
+        try_add_tree(3828, y, 'big', 70, 8)
+    for x in range(860, int(WORLD_W) - 80, 185):
+        try_add_tree(x, 3206, 'big', 72, 8)
+        try_add_tree(x + 55, 3356, 'flamboyant' if (x // 185) % 3 == 0 else 'big', 72, 8)
 
-    # 2) Parabol Avenue & Hồ Tiền lakeside flamboyants + Quảng trường C1 xà cừ shade trees!
-    for x in range(1220, 2900, 165):
-        try_add_tree(x, 1872, 'flamboyant' if (x // 165) % 2 == 0 else 'big', 70, 12)
-        try_add_tree(x, 2028, 'big', 70, 12)
-    # Hồ Tiền lakeside trees
-    for x in (1700, 1895, 2090):
-        try_add_tree(x, 2295, 'flamboyant' if x == 1895 else 'big', 64, 10)
-        try_add_tree(x, 2795, 'big', 64, 10)
-    # Quảng trường C1 symmetrical xà cừ & flowering bushes
+    # Parabol Ave & Hồ Tiền lakeside flamboyants + Quảng trường C1 xà cừ shade trees
+    for x in range(960, 2240, 155):
+        try_add_tree(x, 1625, 'flamboyant' if (x // 155) % 2 == 0 else 'big', 64, 10)
+        try_add_tree(x, 1748, 'big', 64, 10)
+    for x in (1320, 1475, 1630):
+        try_add_tree(x, 2015, 'flamboyant' if x == 1475 else 'big', 56, 8)
+        try_add_tree(x, 2480, 'big', 56, 8)
     for gx, gy, gk in [
-        (1940, 1000, 'big'), (2540, 1000, 'big'),
-        (1940, 1240, 'flamboyant'), (2540, 1240, 'flamboyant'),
-        (2060, 1100, 'bush'), (2400, 1100, 'bush'),
-        (2060, 1300, 'bush'), (2400, 1300, 'bush'),
-        (2920, 1100, 'flamboyant'), (3480, 1100, 'flamboyant'),
-        (3960, 860, 'big'), (4360, 860, 'big'),
+        (1245, 720, 'big'), (1645, 720, 'big'),
+        (1245, 920, 'flamboyant'), (1645, 920, 'flamboyant'),
+        (1340, 820, 'bush'), (1570, 820, 'bush'),
+        (2250, 860, 'flamboyant'), (2620, 860, 'flamboyant'),
+        (3320, 1060, 'big'), (3620, 1060, 'big'),
     ]:
-        try_add_tree(gx, gy, gk, 52, 8)
+        try_add_tree(gx, gy, gk, 46, 8)
 
-    # 3) Organic campus green pockets (lawn gardens & parks)
-    rng = random.Random(20261208)
-    for _ in range(360):
-        tx = rng.uniform(1120, 3620)
-        ty = rng.uniform(410, 3420)
+    # Organic campus green pockets (compact infill)
+    rng = random.Random(20261209)
+    for _ in range(280):
+        tx = rng.uniform(820, 2710)
+        ty = rng.uniform(370, 2590)
         roll = rng.random()
-        kind = 'bush' if roll < 0.28 else ('flamboyant' if roll < 0.52 else 'big')
-        try_add_tree(tx, ty, kind, 82, 22)
-    # Hospital garden trees
-    for _ in range(55):
-        tx = rng.uniform(110, 810)
-        ty = rng.uniform(420, 3400)
-        try_add_tree(tx, ty, 'bush' if rng.random() < 0.35 else 'big', 78, 18)
+        kind = 'bush' if roll < 0.30 else ('flamboyant' if roll < 0.54 else 'big')
+        try_add_tree(tx, ty, kind, 74, 16)
+    for _ in range(110):
+        tx = rng.uniform(2950, 4480)
+        ty = rng.uniform(370, 3150)
+        try_add_tree(tx, ty, 'bush' if rng.random() < 0.35 else 'big', 74, 16)
 
     # =========================================================================
     # OUTDOOR PROPS: STREETLAMPS, MOTORBIKES, TRÀ ĐÁ, BENCHES, FLAGPOLE, FOUNTAIN
@@ -763,78 +753,76 @@ def main() -> None:
     prop_pts = list(tree_pts)
 
     def add_prop(px: float, py: float, kind: str, force: bool = False):
-        if force or is_clear_spot(px, py, pad=8, min_dist=32, existing_pts=prop_pts):
+        if force or is_clear_spot(px, py, pad=8, min_dist=28, existing_pts=prop_pts):
             outdoor_props.append({'x': round(px, 1), 'y': round(py, 1), 'kind': kind})
             prop_pts.append((px, py))
 
-    # Hero campus monuments & landmarks props
-    add_prop(2240, 1260, 'fountain', force=True)      # Đài phun nước Quảng trường C1
-    add_prop(2240, 975, 'flagpole', force=True)       # Cột cờ trước sảnh C1
-    add_prop(1062, 1680, 'bus_stop', force=True)      # Điểm xe buýt Đường Giải Phóng
-    add_prop(2560, 326, 'bus_stop', force=True)       # Điểm xe buýt Đường Đại Cồ Việt
+    # Hero campus monuments & props
+    add_prop(1455, 895, 'fountain', force=True)      # Đài phun nước Quảng trường C1
+    add_prop(1455, 680, 'flagpole', force=True)      # Cột cờ trước sảnh C1
+    add_prop(748, 1460, 'bus_stop', force=True)      # Điểm xe buýt Đường Giải Phóng
+    add_prop(1780, 304, 'bus_stop', force=True)      # Điểm xe buýt Đường Đại Cồ Việt
 
     # Iconic Hanoi Trà đá vỉa hè stalls
-    add_prop(3635, 2075, 'tea_stall', force=True)     # Quán Cô Ba Trà Đá Cổng Trần Đại Nghĩa (Bia đá)
-    add_prop(3810, 1280, 'tea_stall', force=True)     # Trà đá Cổng KTX B9
-    add_prop(2995, 3640, 'tea_stall', force=True)     # Trà đá trước Billiards Phú Kỳ
-    add_prop(1920, 2810, 'tea_stall', force=True)     # Trà đá bờ Nam Hồ Tiền
+    add_prop(2758, 1755, 'tea_stall', force=True)    # Quán Cô Ba Trà Đá Cổng Trần Đại Nghĩa (Bia đá)
+    add_prop(3340, 1085, 'tea_stall', force=True)    # Trà đá Cổng KTX B9
+    add_prop(3100, 3365, 'tea_stall', force=True)    # Trà đá trước Billiards Phú Kỳ 148 LTN
+    add_prop(1480, 2490, 'tea_stall', force=True)    # Trà đá bờ Nam Hồ Tiền
 
-    # Neat parked Hanoi motorbike rows (Nhà xe D3-D5, Bãi xe C7, C5, D7-D9, KTX B9, Phố!)
+    # Neat parked Hanoi motorbike rows (D3-D5, Bãi xe C7, C5, D7-D9, Nhà B1, KTX B9, Lê Thanh Nghị)
     bike_spots = [
-        (2940, 2325), (2940, 2395), (3190, 2325), (3190, 2395),  # Điểm trông giữ xe D3-D5 trong sân U!
-        (3455, 1420), (3455, 1620),                               # Bãi xe C7 dọc Phố Trần Đại Nghĩa
-        (2290, 1530), (2470, 1530),                               # Nhà xe C5
-        (2330, 2655), (2610, 2655),                               # Điểm trông giữ xe D7-D9
-        (4220, 2760), (4480, 2760),                               # Bãi xe Nhà B1 SoICT
-        (3920, 1215), (4340, 1215),                               # Bãi xe KTX B9
-        (3850, 2050), (4608, 1760), (4608, 2600),                 # Xe máy góc Highlands & phố Tạ Quang Bửu
-        (2810, 3642), (3140, 3642), (2420, 3642), (1620, 3642),   # Xe máy phố Lê Thanh Nghị
-        (740, 1460), (740, 2080),                                 # Bãi xe BV Bạch Mai
+        (2285, 2060), (2460, 2060),                    # Điểm trông giữ xe D3-D5 trong sân U!
+        (2645, 1290), (2645, 1445),                    # Bãi xe C7 dọc Phố Trần Đại Nghĩa
+        (1815, 1395), (1975, 1395),                    # Nhà xe C5
+        (1830, 2342), (2020, 2342),                    # Điểm trông giữ xe D7-D9
+        (930, 1210), (1080, 1210),                     # Bãi xe C9
+        (3380, 1850), (3550, 1850),                    # Nhà xe B1 SoICT
+        (3380, 1045), (3605, 1045),                    # Bãi xe KTX B9
+        (2940, 1755), (3705, 1520), (3705, 2120),      # Xe máy góc Highlands & phố Tạ Quang Bửu
+        (2995, 3365), (3240, 3365), (2120, 3365),      # Xe máy phố Lê Thanh Nghị & Billiards Phú Kỳ
+        (475, 1460), (475, 1840),                      # Bãi xe BV Bạch Mai
     ]
     for bx, by in bike_spots:
         add_prop(bx, by, 'bike_row', force=True)
 
     # Campus stone benches (Ghế đá Bách Khoa) & flower beds
     bench_spots = [
-        (2100, 1030), (2380, 1030), (2100, 1220), (2380, 1220),  # Quảng trường C1
-        (1740, 2300), (1895, 2300), (2050, 2300),                # Bờ Bắc Hồ Tiền
-        (1740, 2790), (1895, 2790), (2050, 2790),                # Bờ Nam Hồ Tiền
-        (2310, 2610), (2630, 2610),                              # Sân Thư viện TQB
-        (1460, 1882), (1760, 1882), (2560, 1882),                # Đại lộ Parabol
-        (3000, 2295), (3240, 2295),                              # Sân giữa D3-D5
-        (4020, 1245), (4260, 1245),                              # Sân KTX B9
-        (2140, 3005), (2440, 3005), (2740, 3005),                # Lối vào Sân vận động
+        (1340, 745), (1570, 745), (1340, 880), (1570, 880),   # Quảng trường C1
+        (1355, 2025), (1475, 2025), (1600, 2025),             # Bờ Bắc Hồ Tiền
+        (1355, 2475), (1475, 2475), (1600, 2475),             # Bờ Nam Hồ Tiền
+        (1815, 2305), (2035, 2305),                           # Sân Thư viện TQB
+        (1140, 1635), (1560, 1635), (2060, 1635),             # Đại lộ Parabol
+        (2380, 2020),                                         # Sân giữa D3-D5
+        (3350, 2635), (3720, 2635),                           # Lối vào Sân vận động từ Bể bơi
     ]
     for bx, by in bench_spots:
         add_prop(bx, by, 'bench', force=True)
 
     flower_spots = [
-        (2140, 960), (2340, 960), (2140, 1160), (2340, 1160),
-        (1240, 1890), (1240, 2005), (2330, 2615), (2620, 2615),
-        (2150, 415), (2330, 415), (3630, 1985),
+        (1375, 650), (1535, 650), (1375, 835), (1535, 835),
+        (920, 1645), (920, 1735), (2695, 1675), (1405, 338), (1505, 338),
     ]
     for fx, fy in flower_spots:
         add_prop(fx, fy, 'flowers', force=True)
 
-    # Regular Hanoi streetlamps along every major avenue & campus walkway (glow warmly at night!)
-    for x in range(240, int(WORLD_W) - 120, 320):
-        add_prop(x, 324, 'lamp', force=True)
-        add_prop(x, 3488, 'lamp', force=True)
-    for y in range(520, int(WORLD_H) - 220, 340):
-        add_prop(1056, y, 'lamp', force=True)
-        add_prop(3670, y, 'lamp', force=True)
-        add_prop(4610, y, 'lamp', force=True)
-    for x in range(1320, 3600, 280):
-        add_prop(x, 1895, 'lamp', force=True)
-    for x in (1980, 2460, 3080, 3480):
-        add_prop(x, 2955, 'lamp', force=True)
-    add_prop(4000, 1304, 'lamp', force=True)
-    add_prop(4320, 1304, 'lamp', force=True)
-    add_prop(2040, 1080, 'lamp', force=True)
-    add_prop(2420, 1080, 'lamp', force=True)
+    # Regular Hanoi streetlamps (aligned along real curving Tạ Quang Bửu, never inside Sân vận động!)
+    for x in range(200, int(WORLD_W) - 100, 300):
+        add_prop(x, 304, 'lamp', force=True)
+        add_prop(x, 3214, 'lamp', force=True)
+    for y in range(440, int(WORLD_H) - 240, 320):
+        add_prop(748, y, 'lamp', force=True)
+        add_prop(2760, y, 'lamp', force=True)
+        if y < 2360:
+            add_prop(3692, y, 'lamp', force=True)
+        elif 2420 <= y <= 3160:
+            add_prop(4156, y, 'lamp', force=True)
+    for x in range(1000, 2720, 260):
+        add_prop(x, 1642, 'lamp', force=True)
+    for x in range(3040, 4460, 280):
+        add_prop(x, 1642, 'lamp', force=True)
 
     # =========================================================================
-    # AUTOMATED GEOMETRIC & ANTI-STUCK ENTRANCE SANITY CHECKS
+    # AUTOMATED GEOMETRIC, VISUAL ROOF-OVER-DOOR & ANTI-STUCK SANITY CHECKS
     # =========================================================================
     overlaps = []
     for i in range(len(buildings)):
@@ -844,13 +832,32 @@ def main() -> None:
             b = buildings[j]
             bx0, by0, bx1, by1 = b['bounds']
             if ax0 < bx1 - 4 and ax1 > bx0 + 4 and ay0 < by1 - 4 and ay1 > by0 + 4:
-                overlaps.append((a['name'], b['name']))
+                overlaps.append((a['name'], b['name'], a['bounds'], b['bounds']))
 
     if overlaps:
         raise RuntimeError(f'Building footprint overlaps detected: {overlaps}')
 
-    def point_is_free(px: float, py: float, pad: float = 16.0) -> bool:
-        if px < 28 or px > WORLD_W - 28 or py < 28 or py > WORLD_H - 28:
+    # Visual 3/4 sprite clearance check: ensure no south building roof covers a north building's doorway!
+    roof_blocks = []
+    for a in buildings:
+        ex, ey = a['entrance']
+        for b in buildings:
+            if a['id'] == b['id'] or b['center'][1] <= a['center'][1]:
+                continue
+            bx0, _, bx1, by1 = b['bounds']
+            if bx0 <= ex <= bx1:
+                sw, sh = SPRITE_DIMS[b['spriteKey']]
+                bw = bx1 - bx0
+                vis_h = sh * (bw / sw)
+                sprite_top = by1 + 6 - vis_h * 0.97
+                if sprite_top < ey - 6:
+                    roof_blocks.append((a['name'], round(ey, 1), b['name'], round(sprite_top, 1)))
+
+    if roof_blocks:
+        raise RuntimeError(f'South roof covers north entrance: {roof_blocks}')
+
+    def point_is_free(px: float, py: float, pad: float = 14.0) -> bool:
+        if px < 24 or px > WORLD_W - 24 or py < 24 or py > WORLD_H - 24:
             return False
         for other in buildings:
             ox0, oy0, ox1, oy1 = other['bounds']
@@ -870,14 +877,13 @@ def main() -> None:
     for b in buildings:
         assert b.get('enterableId') and b.get('entrance') and b.get('spriteKey') and b.get('name'), f'Invalid building: {b}'
         ex, ey = b['entrance']
-        if not point_is_free(ex, ey, 15.0):
-            # Auto-nudge outward along concentric rings until guaranteed unstuck
+        if not point_is_free(ex, ey, 14.0):
             fixed = None
             for rad in (12, 24, 38, 54, 72):
-                for a in range(0, 360, 30):
-                    cx = round(ex + rad * math.cos(math.radians(a)), 1)
-                    cy = round(ey + rad * math.sin(math.radians(a)), 1)
-                    if point_is_free(cx, cy, 15.0):
+                for a_deg in range(0, 360, 30):
+                    cx = round(ex + rad * math.cos(math.radians(a_deg)), 1)
+                    cy = round(ey + rad * math.sin(math.radians(a_deg)), 1)
+                    if point_is_free(cx, cy, 14.0):
                         fixed = [cx, cy]
                         break
                 if fixed:
@@ -889,7 +895,7 @@ def main() -> None:
 
     sx, sy = spawn_pos
     assert point_is_free(sx, sy, 14.0), f'Spawn point trapped at {spawn_pos}'
-    print(f'Verified 0 blocked entrances (auto-nudged {nudged}).')
+    print(f'Verified 0 footprint overlaps, 0 roof-covered entrances, 0 blocked entrances (auto-nudged {nudged}).')
 
     output = {
         'meta': {

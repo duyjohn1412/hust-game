@@ -149,10 +149,10 @@ const LANDMARK_INFO: Record<string, PlaceInfoEntry> = {
       { url: '/assets/photos/photo_stadium.jpg', caption: 'Góc khán đài và mặt sân cỏ Bách Khoa.' },
     ],
     photoCredit: 'HUSTMap & Wikimedia Commons',
-    address: 'Phố Lê Thanh Nghị – Tạ Quang Bửu, phường Bách Khoa',
+    address: 'Khu Thể thao phía Đông Phố Trần Đại Nghĩa – Lê Thanh Nghị, phường Bách Khoa',
     hours: '06:00 – 21:30',
     description:
-      'Sân vận động lịch sử nơi diễn ra các giải bóng đá sinh viên Bách Khoa, giờ học Giáo dục thể chất và các sự kiện chào tân sinh viên quy mô lớn.',
+      'Sân vận động lịch sử nằm phía Đông phố Trần Đại Nghĩa (giáp phố Lê Thanh Nghị & Tạ Quang Bửu) — nơi diễn ra các giải bóng đá sinh viên Bách Khoa, giờ học Giáo dục thể chất và sự kiện chào tân sinh viên.',
     facts: [
       'Sức chứa khán đài lớn cùng đường chạy điền kinh và mặt sân cỏ trung tâm.',
       'Kề bên là Nhà thi đấu Bách Khoa, Bể bơi Bách Khoa và Nhà TC.',
@@ -429,14 +429,14 @@ export function getPlaceInfoForBuilding(b: BuildingFeature): PlaceInfoEntry {
 
   // Real HUSTMap photos for C3, C4, C5, C10, D6, D8, D9, KTX, Sport
   const hustmapDirectMap: Array<[string[], string, string, string]> = [
-    [['Nhà C3', 'C3'], '/assets/photos/hustmap/hm_C3.jpg', 'HUSTMap', 'Khu giảng đường & văn phòng Viện Cơ khí nằm phía Tây-Bắc Quảng trường C1.'],
+    [['Nhà C3', 'C3'], '/assets/photos/hustmap/hm_C3.jpg', 'HUSTMap', 'Khu giảng đường & văn phòng Viện Cơ khí nằm ngay phía Đông Quảng trường C1 (trên trục C3–C4–C5).'],
     [['Nhà C4', 'C4'], '/assets/photos/hustmap/hm_C4.jpg', 'HUSTMap', 'Khu phòng thí nghiệm Hóa học & Khoa học Sự sống tại dãy C4.'],
     [['Nhà C5', 'C5'], '/assets/photos/hustmap/hm_C5.jpg', 'HUSTMap', 'Tòa nhà C5 kề bên Nhà xe C5 và giảng đường C10.'],
     [['Nhà C10', 'C10'], '/assets/photos/hustmap/hm_C10.jpg', 'HUSTMap', 'Tòa nhà thí nghiệm Điện – Điện tử & Tự động hóa ngay đầu trục Quảng trường Ngã 5.'],
-    [['D6', 'D8'], '/assets/photos/hustmap/hm_D8.jpg', 'HUSTMap', 'Cụm giảng đường D6 và tòa nhà D8 cao 11 tầng hiện đại có thang máy phía Nam Hồ Tiền.'],
+    [['D6', 'D8'], '/assets/photos/hustmap/hm_D8.jpg', 'HUSTMap', 'Cụm giảng đường D6 và tòa nhà D8 cao 11 tầng hiện đại có thang máy phía Tây Hồ Tiền.'],
     [['D9'], '/assets/photos/hustmap/hm_D9.jpg', 'HUSTMap', 'Giảng đường D9 nằm ngay phía Nam Thư viện Tạ Quang Bửu và bãi xe D7–D9.'],
-    [['Bể bơi'], '/assets/photos/hustmap/hm_beboibk.jpg', 'HUSTMap', 'Bể bơi tiêu chuẩn phục vụ môn Giáo dục Thể chất và bơi lội ngoại khóa của sinh viên HUST.'],
-    [['Nhà thi đấu', 'Nhà TC'], '/assets/photos/hustmap/hm_sanbongro.jpg', 'HUSTMap', 'Khu luyện tập và thi đấu thể thao trong nhà (bóng rổ, cầu lông, võ thuật) của ĐH Bách khoa Hà Nội.'],
+    [['Bể bơi'], '/assets/photos/hustmap/hm_beboibk.jpg', 'HUSTMap', 'Bể bơi tiêu chuẩn nằm ngay phía Bắc Sân vận động Bách Khoa và phía Đông Nhà thi đấu (giáp phố Tạ Quang Bửu).'],
+    [['Nhà thi đấu', 'Nhà TC'], '/assets/photos/hustmap/hm_sanbongro.jpg', 'HUSTMap', 'Khu luyện tập và thi đấu thể thao trong nhà của ĐH Bách khoa Hà Nội, nằm phía Đông phố Trần Đại Nghĩa, sát Bể bơi và Sân vận động Bách Khoa.'],
     [['KTX B9', 'Ký túc xá'], '/assets/photos/hustmap/hm_KTX.jpg', 'HUSTMap', 'Khu Ký túc xá sinh viên ĐH Bách khoa Hà Nội tại phố Tạ Quang Bửu (đóng cổng lúc 23h00).'],
   ];
 
@@ -469,7 +469,8 @@ export function getPlaceInfoForBuilding(b: BuildingFeature): PlaceInfoEntry {
     }
   }
 
-  if (n.includes('Cựu sinh viên') || n.includes('Nhà Khách Bách Khoa')) {
+  if (n.includes('Cựu sinh viên') || n.includes('Nhà Khách Bách Khoa') || n.includes('Nhà khách Bách Khoa')) {
+    const isEast = n.toLowerCase().includes('nhà khách');
     return {
       id: `alumni_${b.id}`,
       title: n,
@@ -477,12 +478,17 @@ export function getPlaceInfoForBuilding(b: BuildingFeature): PlaceInfoEntry {
       category: 'Dịch vụ & Cộng đồng HUST',
       photoUrl: '/assets/photos/photo_alumni.jpg',
       photoCredit: 'Wikimedia Commons',
-      address: 'Cạnh Trung tâm Việt Đức & phía Bắc Hồ Tiền, ĐH Bách khoa Hà Nội',
+      address: isEast
+        ? 'Khu Nhà A17 – Phố Tạ Quang Bửu (phía Đông Nhà B1 SoICT)'
+        : 'Cạnh Trung tâm Việt Đức & phía Bắc Hồ Tiền, ĐH Bách khoa Hà Nội',
       hours: '08:00 – 18:00',
-      description:
-        'Ngôi nhà chung của mạng lưới Cựu sinh viên Bách khoa nằm ngay phía Đông Trung tâm Việt Đức, phía Bắc Hồ Tiền và nhìn sang Thư viện Tạ Quang Bửu.',
-      facts: ['Vị trí trung tâm cạnh Hồ Tiền, kết nối trực tiếp tới Thư viện Tạ Quang Bửu và Trung tâm Việt Đức.'],
-      relatedPlaces: ['Trung tâm Việt Đức (VDZ)', 'Thư viện Tạ Quang Bửu'],
+      description: isEast
+        ? 'Nhà khách Bách Khoa nằm cạnh Nhà A17 trên trục phố Tạ Quang Bửu, phục vụ khách mời, chuyên gia và sự kiện của trường.'
+        : 'Ngôi nhà chung của mạng lưới Cựu sinh viên Bách khoa nằm ngay phía Đông Trung tâm Việt Đức, phía Bắc Hồ Tiền và nhìn sang Thư viện Tạ Quang Bửu.',
+      facts: isEast
+        ? ['Nằm kề Nhà A17, Nhà ăn A1-5 và đối diện Trường CNTT Nhà B1 qua phố Tạ Quang Bửu.']
+        : ['Vị trí trung tâm cạnh Hồ Tiền, kết nối trực tiếp tới Thư viện Tạ Quang Bửu và Trung tâm Việt Đức.'],
+      relatedPlaces: isEast ? ['Nhà B1 (Trường CNTT SoICT)', 'Sân vận động Bách Khoa'] : ['Trung tâm Việt Đức (VDZ)', 'Thư viện Tạ Quang Bửu'],
       enterableBuildingId: enterId,
       entranceId: entId,
     };

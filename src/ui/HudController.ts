@@ -835,9 +835,10 @@ export class HudController {
     ctx.translate(ox, oy);
     ctx.scale(totalScale, totalScale);
 
-    // Campus green core & park highlight
+    // Campus green core & park highlight (Main Campus + East KTX/Sports Complex)
     ctx.fillStyle = '#1b3526';
-    ctx.fillRect(1080, 350, 2580, 3110);
+    ctx.fillRect(774, 332, 1966, 2280);
+    ctx.fillRect(2920, 332, 1620, 2855);
     for (const l of data.leisures) {
       ctx.fillStyle = l.kind === 'stadium' ? '#2d6a4f' : '#1f442c';
       ctx.beginPath();
@@ -859,7 +860,7 @@ export class HudController {
     for (const r of data.roads) {
       if (r.highway === 'footway' || r.highway === 'path') continue;
       ctx.strokeStyle = r.highway === 'primary' ? '#94a3b8' : r.highway === 'secondary' ? '#64748b' : '#475569';
-      ctx.lineWidth = r.highway === 'primary' ? 118 : r.highway === 'secondary' ? 88 : 44;
+      ctx.lineWidth = r.highway === 'primary' ? 110 : r.highway === 'secondary' ? 84 : 42;
       ctx.beginPath();
       r.points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
       ctx.stroke();
@@ -889,19 +890,78 @@ export class HudController {
       }
     }
 
-    // Crisp Vietnamese labels scaled against current mapZoom
-    const fontPx = Math.round(92 / Math.pow(this.mapZoom, 0.72));
+    // Crisp Vietnamese labels scaled against current mapZoom with collision culling
+    const fontPx = Math.round(78 / Math.pow(this.mapZoom, 0.72));
     ctx.font = `700 ${fontPx}px "Be Vietnam Pro", "Segoe UI", sans-serif`;
     ctx.textAlign = 'center';
-    for (const b of data.buildings) {
-      if (!b.enterableId) continue;
-      const isMajor = FLAGSHIP_NAMES.some((kw) => b.name.includes(kw));
-      if (!isMajor && this.mapZoom < 1.8) continue;
-      const short = b.name.split('(')[0].trim();
+    const placedBoxes: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
+    const tryDrawMapLabel = (label: string, lx: number, ly: number, color = '#fef08a', force = false) => {
+      const lw = ctx.measureText(label).width + 16;
+      const lh = fontPx + 10;
+      const box = { x0: lx - lw / 2, y0: ly - lh / 2, x1: lx + lw / 2, y1: ly + lh / 2 };
+      if (!force) {
+        for (const p of placedBoxes) {
+          if (box.x0 < p.x1 && box.x1 > p.x0 && box.y0 < p.y1 && box.y1 > p.y0) {
+            return;
+          }
+        }
+      }
+      placedBoxes.push(box);
       ctx.fillStyle = '#020617';
-      ctx.fillText(short, b.center[0] + 5, b.center[1] - 16);
-      ctx.fillStyle = '#fef08a';
-      ctx.fillText(short, b.center[0], b.center[1] - 20);
+      ctx.fillText(label, lx + 4, ly + 4);
+      ctx.fillStyle = color;
+      ctx.fillText(label, lx, ly);
+    };
+
+    const getShortMapLabel = (name: string): string => {
+      const base = name.split('(')[0].split('—')[0].trim();
+      if (this.mapZoom >= 1.6) return base;
+      if (base.includes('Thư viện Tạ Quang Bửu')) return 'Thư viện TQB';
+      if (base.includes('Tòa nhà C1')) return 'Nhà C1';
+      if (base.includes('Tòa nhà C2')) return 'Nhà C2';
+      if (base.includes('Tòa nhà C7')) return 'Nhà C7';
+      if (base.includes('Giảng đường D3')) return 'D3';
+      if (base.includes('Giảng đường D5')) return 'D5';
+      if (base.includes('Dãy nối D3-5')) return 'D3-5';
+      if (base.includes('Giảng đường ')) return base.replace('Giảng đường ', '');
+      if (base.includes('Nhà B1')) return 'Nhà B1 (SoICT)';
+      if (base.includes('Highlands Coffee Bách Khoa')) return 'Highlands';
+      if (base.includes('Highlands Coffee Lê Thanh Nghị')) return 'Highlands LTN';
+      if (base.includes('ADCBook')) return 'ADCBook';
+      if (base.includes('Billiards Phú Kỳ')) return 'Billiards Phú Kỳ';
+      if (base.includes('Ký túc xá ')) return base.replace('Ký túc xá ', 'KTX ');
+      if (base.includes('ĐH Xây dựng') && base.includes('H1')) return 'ĐH Xây dựng H1';
+      if (base.includes('Khoa Khám bệnh')) return 'BV Bạch Mai';
+      if (base.includes('Bể bơi')) return 'Bể bơi BK';
+      if (base.includes('Nhà thi đấu')) return 'Nhà thi đấu';
+      if (base.includes('Nhà TC')) return 'Nhà TC';
+      return base;
+    };
+
+    const mapPriorityNames = [
+      'Thư viện Tạ Quang Bửu', 'Tòa nhà C1', 'Tòa nhà C7', 'Giảng đường D3', 'Giảng đường D5',
+      'KTX B9', 'Nhà B1', 'Billiards Phú Kỳ', 'Highlands Coffee Bách Khoa', 'ADCBook',
+      'Bể bơi', 'Nhà thi đấu', 'Nhà TC', 'Nhà C3', 'Nhà C5', 'Nhà C10', 'Giảng đường D8',
+      'Giảng đường D9', 'Nhà H1', 'Khoa Khám bệnh', 'Trung tâm Việt Đức', 'Ký túc xá B7', 'KTX B8',
+    ];
+    for (const lm of data.waters) {
+      tryDrawMapLabel('Hồ Tiền', lm.center[0], lm.center[1], '#e0f2fe', true);
+    }
+    const svd = data.leisures.find((l) => l.id === 9101);
+    if (svd) {
+      tryDrawMapLabel('Sân vận động Bách Khoa', svd.center[0], svd.center[1], '#bbf7d0', true);
+    }
+
+    const sortedBuildings = [...data.buildings].sort((a, b) => {
+      const pa = mapPriorityNames.some((kw) => a.name.includes(kw)) ? 0 : 1;
+      const pb = mapPriorityNames.some((kw) => b.name.includes(kw)) ? 0 : 1;
+      return pa - pb;
+    });
+    for (const b of sortedBuildings) {
+      if (!b.enterableId || b.entranceId === 'mid_d35') continue;
+      const isMajor = mapPriorityNames.some((kw) => b.name.includes(kw));
+      if (!isMajor && this.mapZoom < 1.8) continue;
+      tryDrawMapLabel(getShortMapLabel(b.name), b.center[0], b.center[1] - 10, '#fef08a', false);
     }
 
     // Player marker
