@@ -642,8 +642,8 @@ export function buildNpcsForArchetype(
                   id: 'root',
                   text: '"Chào tân sinh viên IT1! Đây là Nhà B1 — đại bản doanh của Trường CNTT & Truyền thông (SoICT). Em mới vào năm nhất mà đã mò sang tận đây tìm hiểu trước rồi à?"',
                   choices: [
-                    { label: 'Ngành IT có phải đang "thoái trào" như trên mạng nói không thầy?', nextId: 'meta' },
-                    { label: 'Thầy cho em xin lời khuyên học IT1 kỳ đầu ạ! (+1 Kiến thức)', nextId: 'advice', knowledgeDelta: 1 },
+                    { label: 'Ngành IT có phải đang "thoái trào" như trên mạng nói không thầy?', setFlag: 'talked_soict_prof', nextId: 'meta' },
+                    { label: 'Thầy cho em xin lời khuyên học IT1 kỳ đầu ạ! (+1 Kiến thức)', setFlag: 'talked_soict_prof', nextId: 'advice', knowledgeDelta: 1 },
                     { label: 'Dạ em đi tham quan lab tầng trên ạ!' },
                   ],
                 },
@@ -1125,6 +1125,7 @@ export function buildNpcsForArchetype(
                       {
                         label: '🔥 Nhận Điệp vụ 23h15: Đi mua bánh mì đêm Cô Loan về B9!',
                         forbidFlag: 'delivered_b9_bread',
+                        setFlag: 'talked_b9_mate',
                         startQuestId: 'q_night_b9_stealth',
                         nextId: 'fence',
                       },
@@ -1133,6 +1134,7 @@ export function buildNpcsForArchetype(
                 {
                   label: '🎱 Chuyện hội Bi-a Phú Kỳ gài kèo ông thế nào kể lại đi!',
                   forbidFlag: 'helped_phuky_debt',
+                  setFlag: 'talked_b9_mate',
                   startQuestId: 'q_phuky_debt',
                   nextId: 'phuky',
                 },

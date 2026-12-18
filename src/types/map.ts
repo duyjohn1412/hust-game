@@ -449,6 +449,53 @@ export interface EasterEggDef {
   rewardText: string;
 }
 
+export type VehicleMode = 'foot' | 'bike' | 'moto';
+
+export interface StoryChapterDef {
+  chapter: number;
+  code: string;
+  title: string;
+  objective: string;
+  hint: string;
+  smsSender: string;
+  smsText: string;
+  waypoint: { name: string; x: number; y: number };
+  rewardMoney: number;
+  rewardDrl: number;
+  rewardKnowledge: number;
+  unlockVehicle?: 'bike' | 'moto';
+  rewardSummary: string;
+}
+
+export interface PhoneMessage {
+  id: string;
+  sender: string;
+  timeLabel: string;
+  text: string;
+  unread?: boolean;
+}
+
+export interface DeliveryJobDef {
+  id: string;
+  title: string;
+  pickupName: string;
+  dropoffName: string;
+  dropoffX: number;
+  dropoffY: number;
+  timeLimitSec: number;
+  rewardMoney: number;
+  rewardDrl: number;
+}
+
+export interface ShopUpgradeDef {
+  id: 'bike' | 'moto' | 'running_shoes' | 'calc_charm';
+  icon: string;
+  name: string;
+  price: number;
+  description: string;
+  oneTime: boolean;
+}
+
 export interface FloorLayout {
   floor: number;
   title: string;

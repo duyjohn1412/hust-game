@@ -1,6 +1,7 @@
 import { getBuildingInterior } from '../data/interiors';
 import { getPlaceInfoForBuilding } from '../data/placeInfo';
 import { EASTER_EGGS, GAME_ITEMS, QUESTS } from '../data/quests';
+import { DELIVERY_JOBS, SHOP_UPGRADES, STORY_CHAPTERS } from '../data/story';
 import { PoolGameController, PoolMatchConfig } from '../minigames/PoolGame';
 import { GameSnapshot, HustWorldScene } from '../scenes/HustWorldScene';
 import { BuildingFeature, DialogueChoice, ElevatorCabinState, NpcDef, PlaceInfoEntry } from '../types/map';
@@ -110,6 +111,22 @@ export class HudController {
   private hudQuestSummary = document.getElementById('hud-quest-summary') as HTMLElement;
   private hudActiveQuest = document.getElementById('hud-active-quest') as HTMLElement;
   private activeJournalTab: 'quests' | 'eggs' | 'items' = 'quests';
+
+  // eHUST Phone [P], Story Tracker Bar & Cinematic GTA Banner
+  private phoneDialog = document.getElementById('phone-dialog') as HTMLDialogElement;
+  private phoneContent = document.getElementById('phone-content') as HTMLElement;
+  private phoneUnreadDot = document.getElementById('phone-unread-dot') as HTMLElement;
+  private hudVehicleBtn = document.getElementById('hud-vehicle-btn') as HTMLButtonElement;
+  private storyBar = document.getElementById('story-bar') as HTMLButtonElement;
+  private storyBarTitle = document.getElementById('story-bar-title') as HTMLElement;
+  private storyBarObj = document.getElementById('story-bar-obj') as HTMLElement;
+  private liveEventPill = document.getElementById('live-event-pill') as HTMLElement;
+  private missionBanner = document.getElementById('mission-banner') as HTMLElement;
+  private missionBannerBadge = document.getElementById('mission-banner-badge') as HTMLElement;
+  private missionBannerTitle = document.getElementById('mission-banner-title') as HTMLElement;
+  private missionBannerSub = document.getElementById('mission-banner-sub') as HTMLElement;
+  private missionBannerTimer: number | null = null;
+  private activePhoneTab: 'sms' | 'delivery' | 'shop' | 'radio' = 'sms';
 
   private poolDialog = document.getElementById('pool-dialog') as HTMLDialogElement;
   private poolTitle = document.getElementById('pool-title') as HTMLElement;
@@ -362,6 +379,23 @@ export class HudController {
       });
     });
 
+    // eHUST Smartphone [P] + Story Tracker + Vehicle Toggle
+    document.getElementById('btn-open-phone')?.addEventListener('click', () => {
+      this.openPhone();
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-phone-tab]').forEach((tabBtn) => {
+      tabBtn.addEventListener('click', () => {
+        this.activePhoneTab = tabBtn.dataset.phoneTab as 'sms' | 'delivery' | 'shop' | 'radio';
+        this.renderPhoneContent();
+      });
+    });
+    this.hudVehicleBtn?.addEventListener('click', () => {
+      this.scene.triggerVehicleToggleFromUi();
+    });
+    this.storyBar?.addEventListener('click', () => {
+      this.scene.setStoryGps();
+    });
+
     // Dialogue controls
     this.dlgCloseBtn.addEventListener('click', () => this.closeDialogue());
 
@@ -402,7 +436,7 @@ export class HudController {
     });
 
     // Ensure returnValue reset and light-dismiss fallback for browsers without closedby="any"
-    for (const dlg of [this.mapDialog, this.elevatorDialog, this.qrDialog, this.placeInfoDialog, this.poolDialog, this.journalDialog]) {
+    for (const dlg of [this.mapDialog, this.elevatorDialog, this.qrDialog, this.placeInfoDialog, this.poolDialog, this.journalDialog, this.phoneDialog]) {
       dlg.addEventListener('close', () => {
         if (dlg === this.elevatorDialog && this.activeCabinId) {
           this.scene.stepOutOfElevator(this.activeCabinId);
@@ -421,7 +455,7 @@ export class HudController {
         const r = dialog.getBoundingClientRect();
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
       };
-      for (const dialog of [this.mapDialog, this.qrDialog, this.placeInfoDialog, this.poolDialog, this.journalDialog]) {
+      for (const dialog of [this.mapDialog, this.qrDialog, this.placeInfoDialog, this.poolDialog, this.journalDialog, this.phoneDialog]) {
         let pressedOutside = false;
         dialog.addEventListener('pointerdown', (e) => {
           pressedOutside = outside(e, dialog);
@@ -520,12 +554,52 @@ export class HudController {
     this.knowledgeText.textContent = String(snap.knowledge);
     this.drlText.textContent = String(snap.drl);
 
-    this.hudQuestSummary.textContent = `📋 Nhiệm vụ ${snap.questsCompleted}/${snap.questsTotal} • ⭐ Bí mật ${snap.easterEggsFound}/${snap.easterEggsTotal}`;
+    this.hudQuestSummary.textContent = `📋 ${snap.questsCompleted}/${snap.questsTotal} ⭐ ${snap.easterEggsFound}/${snap.easterEggsTotal}`;
     if (snap.activeQuestTitle && snap.activeQuestStepText) {
       this.hudActiveQuest.hidden = false;
       this.hudActiveQuest.textContent = `▶ ${snap.activeQuestTitle}: ${snap.activeQuestStepText}`;
     } else {
       this.hudActiveQuest.hidden = true;
+    }
+
+    // Vehicle status pill & Unread SMS indicator
+    if (this.hudVehicleBtn) {
+      this.hudVehicleBtn.textContent =
+        snap.vehicleMode === 'moto'
+          ? '🏍️ Wave Đỏ [F]'
+          : snap.vehicleMode === 'bike'
+            ? '🚲 Xe đạp [F]'
+            : snap.ownedMoto
+              ? '🚶 Đi bộ (Có Wave Đỏ [F])'
+              : snap.ownedBike
+                ? '🚶 Đi bộ (Có Xe đạp [F])'
+                : '🚶 Đi bộ';
+    }
+    if (this.phoneUnreadDot) {
+      this.phoneUnreadDot.hidden = snap.unreadSmsCount <= 0;
+    }
+
+    // Story Tracker & Live GTA Event Pill (Delivery Countdown or Wanted Escape)
+    if (this.storyBarTitle && this.storyBarObj) {
+      this.storyBarTitle.textContent = snap.storyTitle;
+      this.storyBarObj.textContent = snap.storyObjective;
+    }
+    if (this.liveEventPill) {
+      if (snap.alertStars > 0) {
+        this.liveEventPill.hidden = false;
+        this.liveEventPill.className = 'live-event-pill is-wanted';
+        const pct = Math.round(snap.wantedCooldownPct * 100);
+        this.liveEventPill.textContent =
+          pct > 0
+            ? `🚨 BỊ BẢO VỆ TRUY ĐUỔI (${'★'.repeat(snap.alertStars)}) • Cắt đuôi: ${pct}%`
+            : `🚨 BẢO VỆ ĐANG ĐUỔI (${'★'.repeat(snap.alertStars)})! Chạy xa >360px hoặc vào Tòa nhà để trốn!`;
+      } else if (snap.activeDelivery) {
+        this.liveEventPill.hidden = false;
+        this.liveEventPill.className = 'live-event-pill';
+        this.liveEventPill.textContent = `🛵 Giao → ${snap.activeDelivery.dropoffName} • Còn ${snap.activeDelivery.remainingSec}s (+${snap.activeDelivery.rewardMoney.toLocaleString('vi-VN')}đ)`;
+      } else {
+        this.liveEventPill.hidden = true;
+      }
     }
 
     this.minimapLabel.textContent =
@@ -766,6 +840,195 @@ export class HudController {
     );
 
     if (!this.placeInfoDialog.open) this.placeInfoDialog.showModal();
+  }
+
+  public showMissionBanner(payload: {
+    badge: string;
+    title: string;
+    subtitle: string;
+    tone: 'gold' | 'cyan' | 'danger';
+  }): void {
+    this.missionBannerBadge.textContent = payload.badge;
+    this.missionBannerTitle.textContent = payload.title;
+    this.missionBannerSub.textContent = payload.subtitle;
+    this.missionBanner.className = `mission-banner tone-${payload.tone}`;
+    this.missionBanner.hidden = false;
+    if (this.missionBannerTimer !== null) window.clearTimeout(this.missionBannerTimer);
+    this.missionBannerTimer = window.setTimeout(() => {
+      this.missionBanner.hidden = true;
+    }, 3900);
+  }
+
+  public openPhone(tab?: 'sms' | 'delivery' | 'shop' | 'radio'): void {
+    if (tab) this.activePhoneTab = tab;
+    if (this.activePhoneTab === 'sms') {
+      this.scene.markAllSmsRead();
+    }
+    this.renderPhoneContent();
+    if (!this.phoneDialog.open) this.phoneDialog.showModal();
+  }
+
+  private renderPhoneContent(): void {
+    const ph = this.scene.getPhoneState();
+    const unread = ph.messages.filter((m) => m.unread).length;
+
+    document.querySelectorAll<HTMLButtonElement>('[data-phone-tab]').forEach((btn) => {
+      const t = btn.dataset.phoneTab as 'sms' | 'delivery' | 'shop' | 'radio';
+      btn.classList.toggle('is-active', t === this.activePhoneTab);
+      if (t === 'sms') btn.textContent = unread > 0 ? `💬 Tin nhắn (${unread})` : '💬 Tin nhắn';
+      if (t === 'delivery') btn.textContent = ph.activeDelivery ? '🛵 Đang giao!' : '🛵 Ship Đồ';
+    });
+
+    this.phoneContent.innerHTML = '';
+
+    if (this.activePhoneTab === 'sms') {
+      this.scene.markAllSmsRead();
+      const curCh = STORY_CHAPTERS[ph.storyChapter - 1];
+      if (curCh) {
+        const chBox = document.createElement('div');
+        chBox.className = 'quest-card is-active';
+        chBox.innerHTML = `<div class="quest-head"><strong>🎯 ${curCh.code}: ${curCh.title}</strong><span class="quest-status active">Đang thực hiện</span></div><p class="quest-summary">${curCh.objective}</p><div class="quest-meta">Mẹo: ${curCh.hint}</div>`;
+        const gpsBtn = document.createElement('button');
+        gpsBtn.type = 'button';
+        gpsBtn.className = 'btn-primary';
+        gpsBtn.textContent = `🧭 Ghim GPS: ${curCh.waypoint.name}`;
+        gpsBtn.addEventListener('click', () => {
+          this.scene.setStoryGps();
+          this.phoneDialog.close('gps');
+        });
+        chBox.append(gpsBtn);
+        this.phoneContent.append(chBox);
+      }
+
+      for (const msg of ph.messages) {
+        const card = document.createElement('div');
+        card.className = `sms-card${msg.unread ? ' is-unread' : ''}`;
+        const head = document.createElement('div');
+        head.className = 'sms-head';
+        const s = document.createElement('strong');
+        s.textContent = msg.sender;
+        const tm = document.createElement('span');
+        tm.textContent = msg.timeLabel;
+        head.append(s, tm);
+        const body = document.createElement('p');
+        body.textContent = msg.text;
+        card.append(head, body);
+        this.phoneContent.append(card);
+      }
+      return;
+    }
+
+    if (this.activePhoneTab === 'delivery') {
+      const topNote = document.createElement('div');
+      topNote.className = 'quest-meta';
+      topNote.textContent = `Đã hoàn thành: ${ph.deliveriesCompleted} đơn • Giao còn >12 giây thưởng thêm +15.000đ tốc độ!`;
+      this.phoneContent.append(topNote);
+
+      for (const job of DELIVERY_JOBS) {
+        const isCur = ph.activeDelivery?.job.id === job.id;
+        const card = document.createElement('div');
+        card.className = 'gig-card';
+        const info = document.createElement('div');
+        info.className = 'gig-info';
+        const title = document.createElement('strong');
+        title.textContent = `🛵 ${job.title}`;
+        const sub = document.createElement('small');
+        sub.textContent = `Nhận tại: ${job.pickupName} • Hạn ${job.timeLimitSec}s • Thưởng: +${job.rewardMoney.toLocaleString('vi-VN')}đ & +${job.rewardDrl} ĐRL`;
+        info.append(title, sub);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isCur ? 'btn-secondary' : 'btn-primary';
+        btn.disabled = Boolean(ph.activeDelivery);
+        btn.textContent = isCur ? `Còn ${Math.ceil(ph.activeDelivery!.remainingSec)}s` : 'Nhận đơn';
+        btn.addEventListener('click', () => {
+          this.scene.startDeliveryJob(job.id);
+          this.phoneDialog.close('delivery');
+        });
+        card.append(info, btn);
+        this.phoneContent.append(card);
+      }
+      return;
+    }
+
+    if (this.activePhoneTab === 'shop') {
+      const bal = document.createElement('div');
+      bal.className = 'quest-reward';
+      bal.textContent = `Số dư ví sinh viên: ${ph.money.toLocaleString('vi-VN')}đ`;
+      this.phoneContent.append(bal);
+
+      for (const up of SHOP_UPGRADES) {
+        const owned =
+          (up.id === 'bike' && ph.ownedBike) ||
+          (up.id === 'moto' && ph.ownedMoto) ||
+          (up.id === 'running_shoes' && ph.hasRunningShoes);
+        const card = document.createElement('div');
+        card.className = 'shop-card';
+        const info = document.createElement('div');
+        info.className = 'shop-info';
+        const title = document.createElement('strong');
+        title.textContent = `${up.icon} ${up.name} — ${up.price.toLocaleString('vi-VN')}đ`;
+        const desc = document.createElement('small');
+        desc.textContent = up.description;
+        info.append(title, desc);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = owned ? 'btn-secondary' : 'btn-primary';
+        btn.disabled = owned;
+        btn.textContent = owned ? 'Đã sở hữu' : 'Mua ngay';
+        btn.addEventListener('click', () => {
+          if (this.scene.buyShopUpgrade(up.id)) {
+            this.renderPhoneContent();
+          }
+        });
+        card.append(info, btn);
+        this.phoneContent.append(card);
+      }
+      return;
+    }
+
+    // Radio & Tiện ích tab
+    const row1 = document.createElement('div');
+    row1.className = 'shop-card';
+    row1.innerHTML = `<div class="shop-info"><strong>📻 Radio Lo-Fi Bách Khoa</strong><small>Nhạc hợp âm dịu nhẹ khi đạp xe / chạy Wave quanh Hồ Tiền & Đại lộ Parabol.</small></div>`;
+    const radioBtn = document.createElement('button');
+    radioBtn.type = 'button';
+    radioBtn.className = ph.radioOn ? 'btn-primary' : 'btn-secondary';
+    radioBtn.textContent = ph.radioOn ? '🔊 Đang bật' : '🔇 Đang tắt';
+    radioBtn.addEventListener('click', () => {
+      this.scene.toggleRadio();
+      this.renderPhoneContent();
+    });
+    row1.append(radioBtn);
+
+    const row2 = document.createElement('div');
+    row2.className = 'shop-card';
+    row2.innerHTML = `<div class="shop-info"><strong>🔔 Hiệu ứng Âm thanh (SFX)</strong><small>Còi xe máy, chuông xe đạp, tin nhắn SMS, nhiệm vụ hoàn thành & còi bảo vệ.</small></div>`;
+    const muteBtn = document.createElement('button');
+    muteBtn.type = 'button';
+    muteBtn.className = !ph.soundMuted ? 'btn-primary' : 'btn-secondary';
+    muteBtn.textContent = !ph.soundMuted ? '🔊 Đang bật' : '🔇 Đã tắt tiếng';
+    muteBtn.addEventListener('click', () => {
+      this.scene.toggleSoundMute();
+      this.renderPhoneContent();
+    });
+    row2.append(muteBtn);
+
+    const row3 = document.createElement('div');
+    row3.className = 'shop-card';
+    row3.innerHTML = `<div class="shop-info"><strong>🌦️ Thời tiết Khuôn viên Hà Nội</strong><small>Bật hoặc tắt mưa rào nhẹ để chụp ảnh không khí Hà Nội cực chill.</small></div>`;
+    const rainBtn = document.createElement('button');
+    rainBtn.type = 'button';
+    rainBtn.className = ph.isRaining ? 'btn-primary' : 'btn-secondary';
+    rainBtn.textContent = ph.isRaining ? '🌧️ Đang mưa' : '☀️ Trời tạnh';
+    rainBtn.addEventListener('click', () => {
+      this.scene.toggleWeatherRain();
+      this.renderPhoneContent();
+    });
+    row3.append(rainBtn);
+
+    this.phoneContent.append(row1, row2, row3);
   }
 
   public openJournal(tab?: 'quests' | 'eggs' | 'items'): void {

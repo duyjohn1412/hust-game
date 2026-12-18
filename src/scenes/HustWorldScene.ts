@@ -5,13 +5,16 @@ import rawMapData from '../data/hustMapData.json';
 import { getBuildingInterior } from '../data/interiors';
 import { getPlaceInfoForBuilding, getPlaceInfoForLandmark } from '../data/placeInfo';
 import { EASTER_EGGS, isHourInRange, QUESTS } from '../data/quests';
+import { DELIVERY_JOBS, SHOP_UPGRADES, STORY_CHAPTERS } from '../data/story';
 import { ElevatorSystem } from '../systems/ElevatorSystem';
 import { FloorNavigator } from '../systems/FloorNavigator';
+import { SoundSystem } from '../systems/SoundSystem';
 import type { PoolMatchConfig } from '../minigames/PoolGame';
 import {
   BuildingFeature,
   ConditionalRedirect,
   DecorationKind,
+  DeliveryJobDef,
   DialogueChoice,
   DoorDef,
   ElevatorCabinState,
@@ -22,10 +25,12 @@ import {
   HustMapData,
   InteractableProp,
   NpcDef,
+  PhoneMessage,
   PlaceInfoEntry,
   Point2D,
   Rect,
   StairwellDef,
+  VehicleMode,
 } from '../types/map';
 
 const MAP_DATA = rawMapData as HustMapData;
@@ -71,10 +76,26 @@ export interface HudCallbacks {
   onOpenPlaceInfo: (info: PlaceInfoEntry) => void;
   onOpenPoolGame: (config: PoolMatchConfig) => void;
   onOpenJournal: () => void;
+  onOpenPhone: () => void;
+  onMissionBanner: (payload: { badge: string; title: string; subtitle: string; tone: 'gold' | 'cyan' | 'danger' }) => void;
   getMinimapCanvas: () => HTMLCanvasElement | null;
 }
 
 const SAVE_STORAGE_KEY = 'hust_sandbox_save_v1';
+
+export interface PhoneStateSnapshot {
+  storyChapter: number;
+  messages: PhoneMessage[];
+  activeDelivery: { job: DeliveryJobDef; remainingSec: number } | null;
+  deliveriesCompleted: number;
+  ownedBike: boolean;
+  ownedMoto: boolean;
+  hasRunningShoes: boolean;
+  money: number;
+  soundMuted: boolean;
+  radioOn: boolean;
+  isRaining: boolean;
+}
 
 export interface JournalStateSnapshot {
   flags: string[];
@@ -116,6 +137,17 @@ export interface GameSnapshot {
   activeQuestTitle: string | null;
   activeQuestStepText: string | null;
   isRaining: boolean;
+  storyChapter: number;
+  storyTitle: string;
+  storyObjective: string;
+  vehicleMode: VehicleMode;
+  ownedBike: boolean;
+  ownedMoto: boolean;
+  unreadSmsCount: number;
+  activeDelivery: { title: string; dropoffName: string; remainingSec: number; rewardMoney: number } | null;
+  wantedCooldownPct: number;
+  soundMuted: boolean;
+  radioOn: boolean;
 }
 
 interface OverworldDropDef {
@@ -166,6 +198,7 @@ export class HustWorldScene extends Phaser.Scene {
   public readonly mapData: HustMapData = MAP_DATA;
   public readonly elevatorSystem = new ElevatorSystem();
   public readonly navigator = new FloorNavigator();
+  public readonly soundSystem = new SoundSystem();
 
   private callbacks!: HudCallbacks;
   private overworldContainer!: Phaser.GameObjects.Container;
@@ -181,6 +214,7 @@ export class HustWorldScene extends Phaser.Scene {
   private isRaining = false;
   private rainSeedOffset = 0;
   private gpsGraphic!: Phaser.GameObjects.Graphics;
+  private storyBeaconGfx!: Phaser.GameObjects.Graphics;
   private guardFlashlight!: Phaser.GameObjects.Graphics;
   private interiorDynamicGfx!: Phaser.GameObjects.Graphics;
   private interiorLabelTexts: Map<string, Phaser.GameObjects.Text> = new Map();
@@ -238,6 +272,26 @@ export class HustWorldScene extends Phaser.Scene {
   private items: Set<string> = new Set();
   private questSteps: Map<string, number> = new Map();
   private easterEggs: Set<string> = new Set();
+
+  // GTA Storyline, Drivable Vehicles, Delivery Side-Gigs & Mobile Guard Chase
+  private storyChapter = 1;
+  private phoneMessages: PhoneMessage[] = [];
+  private vehicleMode: VehicleMode = 'foot';
+  private ownedBike = false;
+  private ownedMoto = false;
+  private hasRunningShoes = false;
+  private deliveriesCompleted = 0;
+  private activeDelivery: { job: DeliveryJobDef; remainingSec: number } | null = null;
+  private chaseGuards: Array<{
+    x: number;
+    y: number;
+    speed: number;
+    animTimer: number;
+    sprite: Phaser.GameObjects.Image;
+    halo: Phaser.GameObjects.Arc;
+  }> = [];
+  private escapeTimer = 0;
+  private readonly escapeDuration = 16;
 
   // Performance caches & exploration save state
   private lastPromptText: string | null = '__init__';
@@ -352,6 +406,9 @@ export class HustWorldScene extends Phaser.Scene {
     this.gpsGraphic = this.add.graphics().setDepth(45);
     this.overworldContainer.add(this.gpsGraphic);
 
+    this.storyBeaconGfx = this.add.graphics().setDepth(44);
+    this.overworldContainer.add(this.storyBeaconGfx);
+
     this.guardFlashlight = this.add.graphics().setDepth(7800);
     this.overworldContainer.add(this.guardFlashlight);
 
@@ -394,9 +451,11 @@ export class HustWorldScene extends Phaser.Scene {
     this.cameras.main.setZoom(this.gameplayZoom);
 
     this.setupKeyboard();
+    this.seedInitialStoryState();
+    this.checkStoryProgression();
     this.emitHudSnapshot();
     this.callbacks?.onToast(
-      'Chào mừng đến Cổng Parabol ĐH Bách khoa Hà Nội! Dùng WASD đi bộ, Shift chạy vừa, [E] nói chuyện, GIỮ [E] vào mọi tòa nhà, [M] mở HUSTMap.',
+      'Chào mừng đến Cổng Parabol ĐH Bách khoa Hà Nội! Theo dõi mục tiêu GTA phía trên hoặc mở Điện thoại eHUST [P]!',
       'info'
     );
   }
@@ -436,8 +495,17 @@ export class HustWorldScene extends Phaser.Scene {
     kb.on('keydown-I', () => {
       if (!this.isUiBlocked()) this.openActivePlaceInfo();
     });
-    kb.on('keydown-J', () => {
-      if (!this.isUiBlocked()) this.callbacks?.onOpenJournal();
+    kb.on('keydown-J', (e: KeyboardEvent) => {
+      if (!e.repeat && !this.isUiBlocked()) this.callbacks?.onOpenJournal();
+    });
+    kb.on('keydown-P', (e: KeyboardEvent) => {
+      if (!e.repeat && !this.isUiBlocked()) this.callbacks?.onOpenPhone();
+    });
+    kb.on('keydown-F', (e: KeyboardEvent) => {
+      if (!e.repeat && !this.isUiBlocked()) this.cycleVehicleMode();
+    });
+    kb.on('keydown-H', (e: KeyboardEvent) => {
+      if (!e.repeat && !this.isUiBlocked()) this.honkVehicleHorn();
     });
     kb.on('keydown', (event: KeyboardEvent) => {
       if (this.isUiBlocked()) return;
@@ -1709,11 +1777,15 @@ export class HustWorldScene extends Phaser.Scene {
       this.updateOverworldMovement(dt);
       this.updateAmbientNpcs(dt);
       this.updateTraffic(dt);
+      this.updateSecurityChase(dt);
+      this.updateActiveDelivery(dt);
       this.updateOverworldWaterAnim(dt);
       this.updateRainWeather(dt);
       this.updateNightLighting();
       this.drawGpsGuide();
+      this.drawStoryAndDeliveryBeacons(this.time.now);
     } else {
+      this.storyBeaconGfx?.clear();
       this.updateInteriorMovement(dt);
       this.drawInteriorDynamics(dt);
       this.updateNightLighting(true);
@@ -1826,23 +1898,40 @@ export class HustWorldScene extends Phaser.Scene {
       this.facingDir = vy > 0 ? 'down' : 'up';
     }
 
-    const sprinting = this.keys.SHIFT.isDown && this.stamina > 4;
-    if (sprinting) {
-      this.stamina = Math.max(0, this.stamina - dt * 8.5);
+    const sprinting = this.keys.SHIFT.isDown && (this.vehicleMode !== 'foot' || this.stamina > 4);
+    if (this.vehicleMode === 'foot') {
+      if (sprinting) {
+        const drainRate = this.hasRunningShoes ? 5.2 : 8.5;
+        this.stamina = Math.max(0, this.stamina - dt * drainRate);
+      } else if (this.staminaRegenCooldown <= 0) {
+        this.stamina = Math.min(this.maxStamina, this.stamina + dt * 2.4);
+      }
     } else if (this.staminaRegenCooldown <= 0) {
-      this.stamina = Math.min(this.maxStamina, this.stamina + dt * 2.2);
+      this.stamina = Math.min(this.maxStamina, this.stamina + dt * 3.8);
     }
 
-    // Realistic, comfortable walking & jogging speeds!
-    const baseSpeed = this.navigator.location.mode === 'overworld' ? 118 : 108;
-    const speed = sprinting ? baseSpeed * 1.42 : this.stamina < 15 ? baseSpeed * 0.78 : baseSpeed;
+    let speed = this.navigator.location.mode === 'overworld' ? 118 : 108;
+    if (this.navigator.location.mode === 'overworld' && this.vehicleMode === 'bike') {
+      speed = 228;
+    } else if (this.navigator.location.mode === 'overworld' && this.vehicleMode === 'moto') {
+      speed = 308;
+    } else if (sprinting) {
+      speed = speed * (this.hasRunningShoes ? 1.54 : 1.42);
+    } else if (this.stamina < 15) {
+      speed = speed * 0.78;
+    }
     return { dx: vx * speed * dt, dy: vy * speed * dt, moving: true, sprinting };
   }
 
   private updatePlayerVisual(moving: boolean): void {
-    const frame = moving ? Math.floor(this.walkAnimTimer) % 4 : 0;
-    const key = `player_${this.facingDir}_${frame}`;
-    if (this.playerSprite.texture.key !== key) {
+    let key: string;
+    if (this.navigator.location.mode === 'overworld' && this.vehicleMode !== 'foot') {
+      key = `player_${this.vehicleMode}_${this.facingDir}`;
+    } else {
+      const frame = moving ? Math.floor(this.walkAnimTimer) % 4 : 0;
+      key = `player_${this.facingDir}_${frame}`;
+    }
+    if (this.playerSprite.texture.key !== key && this.textures.exists(key)) {
       this.playerSprite.setTexture(key);
     }
     this.playerSprite.setScale(1.0);
@@ -1853,13 +1942,19 @@ export class HustWorldScene extends Phaser.Scene {
   private updateOverworldMovement(dt: number): void {
     const { dx, dy, moving, sprinting } = this.getMovementInput(dt);
     if (moving) {
-      const nextX = Phaser.Math.Clamp(this.playerX + dx, 24, this.mapData.meta.width - 24);
-      if (!this.collidesOverworld(nextX, this.playerY)) {
-        this.playerX = nextX;
-      }
-      const nextY = Phaser.Math.Clamp(this.playerY + dy, 24, this.mapData.meta.height - 24);
-      if (!this.collidesOverworld(this.playerX, nextY)) {
-        this.playerY = nextY;
+      // Sub-step high vehicle speeds so Wave Red & Bicycle never tunnel through thin fences
+      const steps = Math.hypot(dx, dy) > 8 ? 2 : 1;
+      const sx = dx / steps;
+      const sy = dy / steps;
+      for (let i = 0; i < steps; i++) {
+        const nextX = Phaser.Math.Clamp(this.playerX + sx, 24, this.mapData.meta.width - 24);
+        if (!this.collidesOverworld(nextX, this.playerY)) {
+          this.playerX = nextX;
+        }
+        const nextY = Phaser.Math.Clamp(this.playerY + sy, 24, this.mapData.meta.height - 24);
+        if (!this.collidesOverworld(this.playerX, nextY)) {
+          this.playerY = nextY;
+        }
       }
       this.walkAnimTimer += dt * (sprinting ? 8.2 : 5.6);
     } else {
@@ -2542,6 +2637,11 @@ export class HustWorldScene extends Phaser.Scene {
   }
 
   private startDialogue(npc: NpcDef): void {
+    if (this.vehicleMode !== 'foot') {
+      this.vehicleMode = 'foot';
+      this.updatePlayerVisual(false);
+    }
+    this.soundSystem.playClick();
     this.isTalking = true;
     this.callbacks?.onOpenDialogue(npc);
   }
@@ -2709,6 +2809,482 @@ export class HustWorldScene extends Phaser.Scene {
     this.saveProgress();
   }
 
+  private cycleVehicleMode(): void {
+    if (this.navigator.location.mode !== 'overworld') {
+      this.callbacks?.onToast('Chỉ có thể lên Xe đạp / Xe máy khi ở ngoài sân trường!', 'info');
+      return;
+    }
+    const order: VehicleMode[] = ['foot'];
+    if (this.ownedBike) order.push('bike');
+    if (this.ownedMoto) order.push('moto');
+
+    if (order.length === 1) {
+      this.callbacks?.onToast(
+        'Chưa có phương tiện! Hoàn thành Chương 1 (vào Tòa nhà C1) để nhận Xe đạp miễn phí hoặc mua trên Điện thoại eHUST [P].',
+        'info'
+      );
+      return;
+    }
+
+    const nextIdx = (order.indexOf(this.vehicleMode) + 1) % order.length;
+    this.vehicleMode = order[nextIdx];
+    this.updatePlayerVisual(false);
+    this.soundSystem.playClick();
+    if (this.vehicleMode === 'bike') {
+      this.spawnFloatingText('🚲 Lên Xe đạp HUST!', '#38bdf8');
+    } else if (this.vehicleMode === 'moto') {
+      this.spawnFloatingText('🏍️ Lên Wave Đỏ Bách Khoa!', '#facc15');
+    } else {
+      this.spawnFloatingText('🚶 Đã xuống xe', '#e2e8f0');
+    }
+    this.emitHudSnapshot();
+  }
+
+  private honkVehicleHorn(): void {
+    if (this.navigator.location.mode !== 'overworld' || this.vehicleMode === 'foot') return;
+    this.soundSystem.playHorn(this.vehicleMode);
+    this.spawnFloatingText(this.vehicleMode === 'bike' ? '🔔 Kính coong!' : '📣 Bíp bíp!!', '#fef08a');
+  }
+
+  private spawnFloatingText(text: string, color = '#4ade80'): void {
+    const t = this.makeSharpText(this.playerX, this.playerY - 46, text, {
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color,
+      backgroundColor: '#0f172ad4',
+      padding: { x: 7, y: 3 },
+    })
+      .setOrigin(0.5)
+      .setDepth(9200);
+    this.tweens.add({
+      targets: t,
+      y: this.playerY - 88,
+      alpha: 0,
+      duration: 1100,
+      ease: 'Cubic.easeOut',
+      onComplete: () => t.destroy(),
+    });
+  }
+
+  private seedInitialStoryState(): void {
+    if (this.phoneMessages.length === 0) {
+      const ch1 = STORY_CHAPTERS[0];
+      this.phoneMessages.push({
+        id: 'sms_welcome',
+        sender: 'eHUST Tổng đài SV',
+        timeLabel: '08:15',
+        text: 'Chào mừng Tân sinh viên K71 (IT1)! Bấm [P] để mở Điện thoại nhận nhiệm vụ Giao đồ kiếm tiền, mua Xe hoặc nghe Radio Lo-Fi.',
+        unread: false,
+      });
+      this.phoneMessages.push({
+        id: `sms_ch${ch1.chapter}`,
+        sender: ch1.smsSender,
+        timeLabel: '08:15',
+        text: ch1.smsText,
+        unread: true,
+      });
+    }
+    if (!this.gpsTarget && this.storyChapter <= STORY_CHAPTERS.length) {
+      const ch = STORY_CHAPTERS[this.storyChapter - 1];
+      if (ch) this.gpsTarget = { ...ch.waypoint };
+    }
+  }
+
+  private isStoryChapterConditionMet(chNum: number): boolean {
+    switch (chNum) {
+      case 1:
+        return this.visitedBuildings.has('c1') || this.flags.has('c1_checked_in') || this.flags.has('did_svtn_c1');
+      case 2:
+        return (
+          this.flags.has('helped_nam_d3d5') ||
+          this.flags.has('scanned_d3d5_qr') ||
+          this.questSteps.get('q_d3d5_maze') === 999
+        );
+      case 3:
+        return (
+          this.flags.has('found_vo_giai_tich') ||
+          this.flags.has('returned_vo_k56') ||
+          this.flags.has('sold_vo_k56') ||
+          this.items.has('vo_giai_tich')
+        );
+      case 4: {
+        const brokerCleared = this.flags.has('exposed_broker');
+        const dormVisited =
+          this.flags.has('talked_b9_mate') ||
+          this.flags.has('delivered_b9_bread') ||
+          (this.navigator.location.mode === 'interior' &&
+            this.navigator.location.buildingId === 'b9' &&
+            this.navigator.location.floor >= 3);
+        return (brokerCleared && dormVisited) || this.flags.has('delivered_b9_bread');
+      }
+      case 5:
+        return this.flags.has('helped_phuky_debt') || this.questSteps.get('q_phuky_debt') === 999;
+      case 6:
+        return (
+          this.flags.has('passed_icpc_quiz') ||
+          this.questSteps.get('q_soict_bug') === 999 ||
+          (this.flags.has('talked_soict_prof') && this.knowledge >= 8)
+        );
+      default:
+        return false;
+    }
+  }
+
+  private checkStoryProgression(): void {
+    if (this.storyChapter > STORY_CHAPTERS.length) return;
+    const ch = STORY_CHAPTERS[this.storyChapter - 1];
+    if (!ch || !this.isStoryChapterConditionMet(ch.chapter)) return;
+
+    this.money += ch.rewardMoney;
+    this.drl += ch.rewardDrl;
+    this.knowledge += ch.rewardKnowledge;
+    if (ch.unlockVehicle === 'bike') this.ownedBike = true;
+    if (ch.unlockVehicle === 'moto') this.ownedMoto = true;
+
+    this.soundSystem.playMissionPassed();
+    this.callbacks?.onMissionBanner({
+      badge: `HOÀN THÀNH ${ch.code}`,
+      title: ch.title,
+      subtitle: ch.rewardSummary,
+      tone: 'gold',
+    });
+
+    this.storyChapter += 1;
+    if (this.storyChapter <= STORY_CHAPTERS.length) {
+      const next = STORY_CHAPTERS[this.storyChapter - 1];
+      const h = Math.floor(this.gameMinutes / 60) % 24;
+      const m = Math.floor(this.gameMinutes % 60);
+      const timeLabel = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      this.phoneMessages.unshift({
+        id: `sms_ch${next.chapter}_${Date.now()}`,
+        sender: next.smsSender,
+        timeLabel,
+        text: next.smsText,
+        unread: true,
+      });
+      this.time.delayedCall(1400, () => this.soundSystem.playSms());
+      if (!this.activeDelivery) {
+        this.gpsTarget = { ...next.waypoint };
+      }
+    } else {
+      this.phoneMessages.unshift({
+        id: `sms_legend_${Date.now()}`,
+        sender: 'Hội Cựu SV & Đoàn TN HUST',
+        timeLabel: 'VIP',
+        text: 'Xin chúc mừng HUYỀN THOẠI K71! Bạn đã chinh phục toàn bộ 6 Chương Cốt truyện. Bây giờ hãy tự do lái Wave Đỏ, cày Giao đồ, sưu tầm đủ 8 Easter Eggs và 7 Nhiệm vụ nhé!',
+        unread: true,
+      });
+      this.gpsTarget = null;
+    }
+
+    this.saveProgress();
+    this.emitHudSnapshot();
+  }
+
+  private addAlertStars(delta: number, toastMsg?: string): void {
+    const next = Math.min(5, Math.max(0, this.alertStars + delta));
+    if (next > this.alertStars && delta > 0) {
+      this.soundSystem.playAlertWhistle();
+    }
+    this.alertStars = next;
+    this.escapeTimer = 0;
+    if (toastMsg) {
+      this.callbacks?.onToast(toastMsg, 'warn');
+    }
+  }
+
+  private clearChaseGuards(): void {
+    for (const g of this.chaseGuards) {
+      g.sprite.destroy();
+      g.halo.destroy();
+    }
+    this.chaseGuards = [];
+    this.escapeTimer = 0;
+  }
+
+  private updateSecurityChase(dt: number): void {
+    if (this.alertStars <= 0 || this.isTalking || this.isClimbingFence) {
+      if (this.chaseGuards.length > 0 && this.alertStars <= 0) {
+        this.clearChaseGuards();
+      }
+      return;
+    }
+
+    const desiredCount = Math.min(2, this.alertStars);
+    while (this.chaseGuards.length < desiredCount) {
+      const angle = (this.chaseGuards.length * Math.PI) + 0.7;
+      const rawX = Phaser.Math.Clamp(this.playerX + Math.cos(angle) * 320, 80, this.mapData.meta.width - 80);
+      const rawY = Phaser.Math.Clamp(this.playerY + Math.sin(angle) * 320, 80, this.mapData.meta.height - 80);
+      const [sx, sy] = this.findSafeOverworldPos(rawX, rawY);
+      const halo = this.add.circle(sx, sy - 16, 18, 0xef4444, 0.28).setDepth(sx - 1);
+      const sprite = this.add.image(sx, sy, 'guard_chase_down_0').setOrigin(0.5, 0.9).setDepth(sy);
+      this.chaseGuards.push({
+        x: sx,
+        y: sy,
+        speed: 112 + this.alertStars * 16 + this.chaseGuards.length * 10,
+        animTimer: 0,
+        sprite,
+        halo,
+      });
+    }
+
+    let minDist = Infinity;
+    const flashBlue = Math.floor(this.time.now / 260) % 2 === 0;
+    for (const g of this.chaseGuards) {
+      const dx = this.playerX - g.x;
+      const dy = this.playerY - g.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < minDist) minDist = dist;
+
+      if (dist < 24) {
+        this.handleBusted();
+        return;
+      }
+
+      if (dist > 1) {
+        const vx = (dx / dist) * g.speed * dt;
+        const vy = (dy / dist) * g.speed * dt;
+        if (!this.collidesOverworld(g.x + vx, g.y)) g.x += vx;
+        if (!this.collidesOverworld(g.x, g.y + vy)) g.y += vy;
+
+        const dir =
+          Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'right' : 'left') : dy >= 0 ? 'down' : 'up';
+        g.animTimer += dt * 6.4;
+        const frame = Math.floor(g.animTimer) % 4;
+        const tex = `guard_chase_${dir}_${frame}`;
+        if (g.sprite.texture.key !== tex && this.textures.exists(tex)) {
+          g.sprite.setTexture(tex);
+        }
+      }
+      g.sprite.setPosition(Math.round(g.x), Math.round(g.y));
+      g.sprite.setDepth(g.y);
+      g.halo.setPosition(Math.round(g.x), Math.round(g.y - 16));
+      g.halo.setFillStyle(flashBlue ? 0x38bdf8 : 0xef4444, 0.28);
+      g.halo.setDepth(g.y - 1);
+    }
+
+    if (minDist > 360) {
+      this.escapeTimer += dt;
+      if (this.escapeTimer >= this.escapeDuration) {
+        this.alertStars = 0;
+        this.clearChaseGuards();
+        this.soundSystem.playPickup();
+        this.spawnFloatingText('🕶️ Thoát truy đuổi!', '#38bdf8');
+        this.callbacks?.onToast('🕶️ Bạn đã cắt đuôi Bảo vệ cơ động thành công! Hồ sơ trở lại An toàn.', 'success');
+        this.emitHudSnapshot();
+        this.saveProgress();
+      }
+    } else {
+      this.escapeTimer = Math.max(0, this.escapeTimer - dt * 0.5);
+    }
+  }
+
+  private handleBusted(): void {
+    const fine = Math.min(this.money, this.alertStars * 50000);
+    this.money = Math.max(0, this.money - fine);
+    this.drl = Math.max(0, this.drl - 2);
+    this.alertStars = 0;
+    this.vehicleMode = 'foot';
+    this.clearChaseGuards();
+    this.soundSystem.playBusted();
+
+    const [sx, sy] = this.findSafeOverworldPos(1455, 650);
+    this.playerX = sx;
+    this.playerY = sy;
+    this.updatePlayerVisual(false);
+
+    this.callbacks?.onMissionBanner({
+      badge: 'BỊ LẬP BIÊN BẢN (BUSTED)',
+      title: 'Phòng CTSV Tòa C1 Tạm Giữ!',
+      subtitle: `Phạt hành chính -${fine.toLocaleString('vi-VN')}đ • -2 ĐRL • Xóa sao cảnh báo`,
+      tone: 'danger',
+    });
+    this.emitHudSnapshot();
+    this.saveProgress();
+  }
+
+  private updateActiveDelivery(dt: number): void {
+    if (!this.activeDelivery || this.isTalking) return;
+    this.activeDelivery.remainingSec -= dt;
+    const job = this.activeDelivery.job;
+    const dist = Math.hypot(this.playerX - job.dropoffX, this.playerY - job.dropoffY);
+    if (dist < 68) {
+      const speedBonus = this.activeDelivery.remainingSec > 12 ? 15000 : 0;
+      const total = job.rewardMoney + speedBonus;
+      this.money += total;
+      this.drl += job.rewardDrl;
+      this.deliveriesCompleted += 1;
+      this.activeDelivery = null;
+      this.soundSystem.playMissionPassed();
+      this.spawnFloatingText(`+${total.toLocaleString('vi-VN')}đ!`, '#38bdf8');
+      this.callbacks?.onMissionBanner({
+        badge: 'GIAO HÀNG THÀNH CÔNG',
+        title: job.dropoffName,
+        subtitle: `+${total.toLocaleString('vi-VN')}đ${speedBonus ? ' (Gồm +15k thưởng nhanh!)' : ''} • +${job.rewardDrl} ĐRL`,
+        tone: 'cyan',
+      });
+      if (this.storyChapter <= STORY_CHAPTERS.length) {
+        this.gpsTarget = { ...STORY_CHAPTERS[this.storyChapter - 1].waypoint };
+      } else {
+        this.gpsTarget = null;
+      }
+      this.emitHudSnapshot();
+      this.saveProgress();
+      return;
+    }
+
+    if (this.activeDelivery.remainingSec <= 0) {
+      this.activeDelivery = null;
+      this.callbacks?.onToast('⏱️ Hết giờ giao đơn! Khách đã hủy đơn, hãy mở eHUST [P] nhận đơn khác nhé.', 'warn');
+      if (this.storyChapter <= STORY_CHAPTERS.length) {
+        this.gpsTarget = { ...STORY_CHAPTERS[this.storyChapter - 1].waypoint };
+      }
+      this.emitHudSnapshot();
+    }
+  }
+
+  private drawStoryAndDeliveryBeacons(timeMs: number): void {
+    if (!this.storyBeaconGfx) return;
+    const g = this.storyBeaconGfx;
+    g.clear();
+    const pulse = 1 + Math.sin(timeMs / 240) * 0.16;
+
+    if (this.storyChapter <= STORY_CHAPTERS.length) {
+      const wp = STORY_CHAPTERS[this.storyChapter - 1].waypoint;
+      g.lineStyle(3, 0xfacc15, 0.85);
+      g.strokeCircle(wp.x, wp.y, 26 * pulse);
+      g.fillStyle(0xfacc15, 0.18);
+      g.fillCircle(wp.x, wp.y, 20 * pulse);
+    }
+
+    if (this.activeDelivery) {
+      const job = this.activeDelivery.job;
+      g.lineStyle(3.5, 0x38bdf8, 0.92);
+      g.strokeCircle(job.dropoffX, job.dropoffY, 32 * pulse);
+      g.fillStyle(0x38bdf8, 0.22);
+      g.fillCircle(job.dropoffX, job.dropoffY, 24 * pulse);
+    }
+  }
+
+  public startDeliveryJob(jobId?: string): void {
+    const chosen =
+      DELIVERY_JOBS.find((j) => j.id === jobId) ??
+      DELIVERY_JOBS[Math.floor(Math.random() * DELIVERY_JOBS.length)];
+    this.activeDelivery = { job: chosen, remainingSec: chosen.timeLimitSec };
+    this.gpsTarget = { name: chosen.dropoffName, x: chosen.dropoffX, y: chosen.dropoffY };
+    this.soundSystem.playClick();
+    this.callbacks?.onToast(
+      `🛵 Đã nhận đơn: ${chosen.title} (${chosen.timeLimitSec}s)! Theo vạch GPS vàng tới điểm giao!`,
+      'success'
+    );
+    this.emitHudSnapshot();
+  }
+
+  public buyShopUpgrade(id: 'bike' | 'moto' | 'running_shoes' | 'calc_charm'): boolean {
+    const up = SHOP_UPGRADES.find((u) => u.id === id);
+    if (!up) return false;
+    if (id === 'bike' && this.ownedBike) {
+      this.callbacks?.onToast('Bạn đã sở hữu Xe đạp Thể thao HUST rồi!', 'info');
+      return false;
+    }
+    if (id === 'moto' && this.ownedMoto) {
+      this.callbacks?.onToast('Bạn đã sở hữu Xe máy Wave Đỏ rồi!', 'info');
+      return false;
+    }
+    if (id === 'running_shoes' && this.hasRunningShoes) {
+      this.callbacks?.onToast('Bạn đã trang bị Giày Chạy Bộ Bền Bỉ rồi!', 'info');
+      return false;
+    }
+    if (this.money < up.price) {
+      this.callbacks?.onToast(`Chưa đủ tiền (${up.price.toLocaleString('vi-VN')}đ)! Hãy chạy Ship Đồ [P] hoặc chơi Bi-a Phú Kỳ!`, 'warn');
+      return false;
+    }
+
+    this.money -= up.price;
+    if (id === 'bike') {
+      this.ownedBike = true;
+      if (this.navigator.location.mode === 'overworld') this.vehicleMode = 'bike';
+    } else if (id === 'moto') {
+      this.ownedMoto = true;
+      if (this.navigator.location.mode === 'overworld') this.vehicleMode = 'moto';
+    } else if (id === 'running_shoes') {
+      this.hasRunningShoes = true;
+      this.maxStamina = 140;
+      this.stamina = 140;
+    } else if (id === 'calc_charm') {
+      this.knowledge += 3;
+    }
+
+    this.soundSystem.playPickup();
+    this.updatePlayerVisual(false);
+    this.callbacks?.onToast(`🛒 Đã mua ${up.icon} ${up.name}!`, 'success');
+    this.emitHudSnapshot();
+    this.saveProgress();
+    return true;
+  }
+
+  public getPhoneState(): PhoneStateSnapshot {
+    return {
+      storyChapter: this.storyChapter,
+      messages: [...this.phoneMessages],
+      activeDelivery: this.activeDelivery
+        ? { job: this.activeDelivery.job, remainingSec: this.activeDelivery.remainingSec }
+        : null,
+      deliveriesCompleted: this.deliveriesCompleted,
+      ownedBike: this.ownedBike,
+      ownedMoto: this.ownedMoto,
+      hasRunningShoes: this.hasRunningShoes,
+      money: this.money,
+      soundMuted: this.soundSystem.muted,
+      radioOn: this.soundSystem.radioOn,
+      isRaining: this.isRaining,
+    };
+  }
+
+  public markAllSmsRead(): void {
+    let changed = false;
+    for (const m of this.phoneMessages) {
+      if (m.unread) {
+        m.unread = false;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.emitHudSnapshot();
+      this.saveProgress();
+    }
+  }
+
+  public toggleSoundMute(): void {
+    this.soundSystem.setMuted(!this.soundSystem.muted);
+    this.emitHudSnapshot();
+  }
+
+  public toggleRadio(): void {
+    this.soundSystem.toggleRadio(!this.soundSystem.radioOn);
+    this.emitHudSnapshot();
+  }
+
+  public toggleWeatherRain(): void {
+    this.isRaining = !this.isRaining;
+    this.weatherTimer = this.isRaining ? 30 : 140;
+    if (!this.isRaining) this.rainGfx.clear();
+    this.emitHudSnapshot();
+  }
+
+  public setStoryGps(): void {
+    if (this.storyChapter <= STORY_CHAPTERS.length) {
+      const ch = STORY_CHAPTERS[this.storyChapter - 1];
+      this.gpsTarget = { ...ch.waypoint };
+      this.callbacks?.onToast(`🧭 Đã ghim GPS mục tiêu ${ch.code}: ${ch.waypoint.name}`, 'info');
+      this.emitHudSnapshot();
+    }
+  }
+
+  public triggerVehicleToggleFromUi(): void {
+    this.cycleVehicleMode();
+  }
+
   public getJournalState(): JournalStateSnapshot {
     return {
       flags: Array.from(this.flags),
@@ -2731,7 +3307,7 @@ export class HustWorldScene extends Phaser.Scene {
         this.stamina = Phaser.Math.Clamp(this.stamina + choice.failStaminaDelta, 0, this.maxStamina);
       }
       if (choice.failAlertDelta) {
-        this.alertStars = Math.min(5, this.alertStars + choice.failAlertDelta);
+        this.addAlertStars(choice.failAlertDelta);
       }
       if (choice.failSetFlag) this.setFlagAndCheckCombos(choice.failSetFlag);
       if (choice.failToast) this.callbacks?.onToast(choice.failToast, 'warn');
@@ -2747,7 +3323,7 @@ export class HustWorldScene extends Phaser.Scene {
     if (choice.knowledgeDelta) this.knowledge += choice.knowledgeDelta;
     if (choice.drlDelta) this.drl += choice.drlDelta;
     if (choice.alertDelta) {
-      this.alertStars = Math.min(5, this.alertStars + choice.alertDelta);
+      this.addAlertStars(choice.alertDelta);
     }
     if (choice.consumeItem) this.items.delete(choice.consumeItem);
     if (choice.giveItem) this.items.add(choice.giveItem);
@@ -2771,6 +3347,7 @@ export class HustWorldScene extends Phaser.Scene {
       );
     } else if (choice.action === 'clear_alert') {
       this.alertStars = 0;
+      this.clearChaseGuards();
     } else if (choice.action === 'open_map') {
       this.endDialogue();
       this.callbacks?.onOpenFullMap();
@@ -2788,6 +3365,7 @@ export class HustWorldScene extends Phaser.Scene {
     } else {
       this.rebuildInteriorGraphics();
     }
+    this.checkStoryProgression();
     this.emitHudSnapshot();
     this.saveProgress();
     return { nextNodeId: choice.nextId };
@@ -2809,12 +3387,29 @@ export class HustWorldScene extends Phaser.Scene {
         items: string[];
         questSteps: Record<string, number>;
         easterEggs: string[];
+        storyChapter: number;
+        ownedBike: boolean;
+        ownedMoto: boolean;
+        hasRunningShoes: boolean;
+        deliveriesCompleted: number;
+        phoneMessages: PhoneMessage[];
       }>;
+      if (typeof saved.hasRunningShoes === 'boolean' && saved.hasRunningShoes) {
+        this.hasRunningShoes = true;
+        this.maxStamina = 140;
+      }
       if (typeof saved.money === 'number') this.money = Math.max(0, saved.money);
       if (typeof saved.stamina === 'number') this.stamina = Phaser.Math.Clamp(saved.stamina, 10, this.maxStamina);
       if (typeof saved.knowledge === 'number') this.knowledge = Math.max(0, saved.knowledge);
       if (typeof saved.drl === 'number') this.drl = Math.max(0, saved.drl);
       if (typeof saved.alertStars === 'number') this.alertStars = Phaser.Math.Clamp(saved.alertStars, 0, 5);
+      if (typeof saved.storyChapter === 'number') this.storyChapter = Math.max(1, saved.storyChapter);
+      if (typeof saved.ownedBike === 'boolean') this.ownedBike = saved.ownedBike;
+      if (typeof saved.ownedMoto === 'boolean') this.ownedMoto = saved.ownedMoto;
+      if (typeof saved.deliveriesCompleted === 'number') this.deliveriesCompleted = Math.max(0, saved.deliveriesCompleted);
+      if (Array.isArray(saved.phoneMessages) && saved.phoneMessages.length > 0) {
+        this.phoneMessages = saved.phoneMessages;
+      }
       if (typeof saved.tqbQrUnlocked === 'boolean') {
         this.tqbQrUnlocked = saved.tqbQrUnlocked;
         if (saved.tqbQrUnlocked) this.flags.add('tqb_qr_unlocked');
@@ -2857,6 +3452,12 @@ export class HustWorldScene extends Phaser.Scene {
           items: Array.from(this.items),
           questSteps: Object.fromEntries(this.questSteps),
           easterEggs: Array.from(this.easterEggs),
+          storyChapter: this.storyChapter,
+          ownedBike: this.ownedBike,
+          ownedMoto: this.ownedMoto,
+          hasRunningShoes: this.hasRunningShoes,
+          deliveriesCompleted: this.deliveriesCompleted,
+          phoneMessages: this.phoneMessages.slice(0, 24),
         })
       );
     } catch {
@@ -2961,11 +3562,16 @@ export class HustWorldScene extends Phaser.Scene {
       if (act.prop.drlDelta) {
         this.drl += act.prop.drlDelta;
       }
+      if (act.prop.kind === 'qr_attendance' && this.navigator.location.buildingId === 'd3_d5') {
+        this.setFlagAndCheckCombos('scanned_d3d5_qr');
+      }
       if (act.prop.setFlag) this.setFlagAndCheckCombos(act.prop.setFlag);
       if (act.prop.giveItem) this.items.add(act.prop.giveItem);
       if (act.prop.advanceQuest) this.advanceQuest(act.prop.advanceQuest.id, act.prop.advanceQuest.step);
       if (act.prop.unlockEasterEggId) this.unlockEasterEgg(act.prop.unlockEasterEggId, true);
+      if (act.prop.giveItem) this.soundSystem.playPickup();
       this.callbacks?.onToast(act.prop.message, act.prop.giveItem ? 'success' : 'info');
+      this.checkStoryProgression();
       this.emitHudSnapshot();
       this.saveProgress();
       return;
@@ -3075,13 +3681,17 @@ export class HustWorldScene extends Phaser.Scene {
     const act = this.currentInteraction;
     if (act?.kind === 'prop' && act.prop?.requiresQrGate && !this.tqbQrUnlocked) {
       this.tqbQrUnlocked = true;
-      this.alertStars = Math.min(5, this.alertStars + 1);
-      this.callbacks?.onToast('Bạn lén lách qua cổng TQB mà không chào bảo vệ! (+1★ Kỷ luật)', 'warn');
+      this.flags.add('tqb_qr_unlocked');
+      this.addAlertStars(1, 'Bạn lén lách qua cổng TQB mà không chào bảo vệ! (+1★ Kỷ luật)');
       this.emitHudSnapshot();
       return;
     }
 
     if (this.navigator.location.mode !== 'overworld') return;
+    if (this.vehicleMode !== 'foot') {
+      this.vehicleMode = 'foot';
+      this.updatePlayerVisual(false);
+    }
 
     // 1) Special free squeeze through the bent-bar gap behind KTX B9
     if (act?.kind === 'landmark' && act.landmarkId === 'fence_b9') {
@@ -3102,8 +3712,7 @@ export class HustWorldScene extends Phaser.Scene {
             (guard.vx < 0 && guard.x > gapX && guard.x - gapX < 155)
           : false;
         if (facingHole) {
-          this.alertStars = Math.min(5, this.alertStars + 1);
-          this.callbacks?.onToast('Đèn pin bảo vệ rọi trúng khi chui qua lỗ hổng song sắt B9! (+1★ Kỷ luật)', 'warn');
+          this.addAlertStars(1, 'Đèn pin bảo vệ rọi trúng khi chui qua lỗ hổng song sắt B9! (+1★ Kỷ luật)');
           this.emitHudSnapshot();
           this.saveProgress();
         } else {
@@ -3250,6 +3859,8 @@ export class HustWorldScene extends Phaser.Scene {
         this.elevatorSystem.ensureBuildingElevators(entered.def.id, entered.def.maxFloor, entered.def.shortName);
       }
       this.setOverworldVisible(false);
+      this.clearChaseGuards();
+      this.vehicleMode = 'foot';
       this.interiorContainer.setVisible(true);
       this.playerX = entered.spawn[0];
       this.playerY = entered.spawn[1];
@@ -3263,6 +3874,7 @@ export class HustWorldScene extends Phaser.Scene {
         this.visitedBuildings.add(buildingId);
         this.drl += 1;
       }
+      this.checkStoryProgression();
       this.saveProgress();
       this.emitHudSnapshot();
       this.callbacks?.onToast(
@@ -3408,6 +4020,7 @@ export class HustWorldScene extends Phaser.Scene {
     } else {
       this.callbacks?.onToast('🎱 Thua nhẹ ván giao hữu! Bấm Chơi lại nếu muốn phục thù.', 'info');
     }
+    this.checkStoryProgression();
     this.emitHudSnapshot();
     this.saveProgress();
   }
@@ -3442,6 +4055,15 @@ export class HustWorldScene extends Phaser.Scene {
       }
     }
 
+    const curChapter = STORY_CHAPTERS[this.storyChapter - 1];
+    const storyTitle = curChapter
+      ? `${curChapter.code}: ${curChapter.title}`
+      : 'FREE-ROAM: Huyền Thoại Bách Khoa K71';
+    const storyObjective = curChapter
+      ? curChapter.objective
+      : 'Đã hoàn thành 6 Chương Cốt truyện! Tự do lái Wave Đỏ, chạy Ship Đồ [P] & săn 8 Easter Eggs.';
+    const unreadSmsCount = this.phoneMessages.filter((m) => m.unread).length;
+
     this.callbacks?.onStateChange({
       mode: this.navigator.location.mode,
       buildingId: this.navigator.location.buildingId,
@@ -3474,6 +4096,24 @@ export class HustWorldScene extends Phaser.Scene {
       activeQuestTitle,
       activeQuestStepText,
       isRaining: this.isRaining,
+      storyChapter: this.storyChapter,
+      storyTitle,
+      storyObjective,
+      vehicleMode: this.vehicleMode,
+      ownedBike: this.ownedBike,
+      ownedMoto: this.ownedMoto,
+      unreadSmsCount,
+      activeDelivery: this.activeDelivery
+        ? {
+            title: this.activeDelivery.job.title,
+            dropoffName: this.activeDelivery.job.dropoffName,
+            remainingSec: Math.max(0, Math.ceil(this.activeDelivery.remainingSec)),
+            rewardMoney: this.activeDelivery.job.rewardMoney,
+          }
+        : null,
+      wantedCooldownPct: this.alertStars > 0 ? Math.min(1, this.escapeTimer / this.escapeDuration) : 0,
+      soundMuted: this.soundSystem.muted,
+      radioOn: this.soundSystem.radioOn,
     });
   }
 
@@ -3606,6 +4246,28 @@ export class HustWorldScene extends Phaser.Scene {
       ctx.moveTo(this.playerX, this.playerY);
       ctx.lineTo(this.gpsTarget.x, this.gpsTarget.y);
       ctx.stroke();
+    }
+
+    // GTA Radar Blips: Story Waypoint (Gold), Delivery (Cyan), Chase Guards (Red/Blue)
+    if (this.storyChapter <= STORY_CHAPTERS.length) {
+      const wp = STORY_CHAPTERS[this.storyChapter - 1].waypoint;
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(wp.x, wp.y, 46, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (this.activeDelivery) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(this.activeDelivery.job.dropoffX, this.activeDelivery.job.dropoffY, 52, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const flash = Math.floor(this.time.now / 250) % 2 === 0;
+    for (const g of this.chaseGuards) {
+      ctx.fillStyle = flash ? '#ef4444' : '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, 40, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.restore();

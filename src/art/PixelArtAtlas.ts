@@ -1807,6 +1807,166 @@ function buildTrafficVehicles(scene: Phaser.Scene): void {
   }
 }
 
+function buildPlayerVehiclesAndGuards(scene: Phaser.Scene): void {
+  // 1. Player riding Campus Bicycle (player_bike_{down,up,left,right})
+  for (const dir of ['down', 'up', 'left', 'right'] as const) {
+    if (dir === 'left' || dir === 'right') {
+      const [c, ctx] = makeCanvas(44, 44);
+      if (dir === 'left') {
+        ctx.translate(44, 0);
+        ctx.scale(-1, 1);
+      }
+      // Shadow
+      ctx.fillStyle = 'rgba(20, 16, 14, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(22, 40, 16, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Back & front wheels
+      for (const wx of [11, 33]) {
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(wx, 33, 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(wx, 33, 4.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Teal-silver bicycle frame + handlebars
+      ctx.strokeStyle = '#0ea5e9';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(11, 33);
+      ctx.lineTo(20, 22);
+      ctx.lineTo(31, 22);
+      ctx.lineTo(22, 33);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(33, 33);
+      ctx.lineTo(29, 16);
+      ctx.lineTo(33, 15);
+      ctx.stroke();
+      // Rider in HUST red hoodie & blue jeans
+      px(ctx, 16, 20, 8, 9, '#1e293b');
+      px(ctx, 16, 11, 9, 10, '#c81e2b');
+      px(ctx, 18, 12, 6, 4, '#e13b44');
+      px(ctx, 22, 14, 8, 3, '#f4c7a1'); // arm reaching handlebar
+      px(ctx, 17, 3, 9, 8, '#1f2630'); // hair
+      px(ctx, 20, 5, 6, 5, '#f4c7a1'); // face
+      px(ctx, 23, 6, 3, 2, '#0f172a'); // glasses
+      register(scene, `player_bike_${dir}`, c);
+    } else {
+      const [c, ctx] = makeCanvas(32, 52);
+      ctx.fillStyle = 'rgba(20, 16, 14, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(16, 47, 7, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Tire + mudguard
+      px(ctx, 14, 34, 4, 13, '#0f172a');
+      px(ctx, 15, 35, 2, 11, '#475569');
+      // Handlebars
+      px(ctx, 7, 22, 18, 3, '#cbd5e1');
+      px(ctx, 6, 21, 3, 4, '#0f172a');
+      px(ctx, 23, 21, 3, 4, '#0f172a');
+      // Legs + red torso
+      px(ctx, 11, 24, 4, 12, '#283548');
+      px(ctx, 17, 24, 4, 12, '#283548');
+      px(ctx, 10, 15, 12, 11, '#c81e2b');
+      px(ctx, 11, 16, 10, 4, '#e13b44');
+      // Head
+      px(ctx, 11, 5, 10, 10, '#1f2630');
+      if (dir === 'down') {
+        px(ctx, 12, 8, 8, 6, '#f4c7a1');
+        px(ctx, 12, 10, 3, 2, '#0f172a');
+        px(ctx, 17, 10, 3, 2, '#0f172a');
+      }
+      register(scene, `player_bike_${dir}`, c);
+    }
+  }
+
+  // 2. Player riding Red Hanoi Honda Wave (player_moto_{down,up,left,right})
+  for (const dir of ['down', 'up', 'left', 'right'] as const) {
+    if (dir === 'left' || dir === 'right') {
+      const [c, ctx] = makeCanvas(48, 44);
+      if (dir === 'left') {
+        ctx.translate(48, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.fillStyle = 'rgba(18, 14, 12, 0.38)';
+      ctx.beginPath();
+      ctx.ellipse(24, 40, 19, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Tires & silver exhaust
+      for (const wx of [11, 37]) {
+        px(ctx, wx - 5, 29, 10, 10, '#0f172a');
+        px(ctx, wx - 2, 32, 4, 4, '#94a3b8');
+      }
+      px(ctx, 6, 32, 14, 3, '#cbd5e1');
+      // Wave Red cowling & black seat
+      px(ctx, 9, 22, 29, 9, '#991b1b');
+      px(ctx, 12, 23, 24, 6, '#dc2626');
+      px(ctx, 10, 19, 13, 4, '#1e293b');
+      px(ctx, 31, 14, 8, 12, '#dc2626');
+      px(ctx, 38, 17, 4, 5, '#fef08a'); // headlight
+      // Rider with yellow-red helmet
+      px(ctx, 16, 20, 7, 10, '#1e293b');
+      px(ctx, 15, 11, 9, 10, '#c81e2b');
+      px(ctx, 21, 14, 9, 3, '#f4c7a1');
+      px(ctx, 16, 2, 10, 9, '#0f172a');
+      px(ctx, 17, 3, 8, 5, '#facc15');
+      px(ctx, 20, 7, 5, 3, '#f4c7a1');
+      register(scene, `player_moto_${dir}`, c);
+    } else {
+      const [c, ctx] = makeCanvas(32, 54);
+      ctx.fillStyle = 'rgba(18, 14, 12, 0.38)';
+      ctx.beginPath();
+      ctx.ellipse(16, 49, 9, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      px(ctx, 12, 35, 8, 14, '#0f172a');
+      px(ctx, 9, 24, 14, 14, '#dc2626');
+      if (dir === 'down') {
+        px(ctx, 12, 29, 8, 5, '#fef08a'); // bright headlight
+      } else {
+        px(ctx, 12, 30, 8, 4, '#ef4444'); // taillight
+      }
+      px(ctx, 7, 21, 18, 4, '#1e293b');
+      px(ctx, 10, 14, 12, 11, '#c81e2b');
+      px(ctx, 10, 4, 12, 9, '#facc15');
+      px(ctx, 12, 5, 8, 3, '#dc2626');
+      if (dir === 'down') {
+        px(ctx, 12, 9, 8, 4, '#f4c7a1');
+      }
+      register(scene, `player_moto_${dir}`, c);
+    }
+  }
+
+  // 3. Mobile Patrol Security Chase Guard (guard_chase_{down,up,left,right})
+  drawHumanCharacter(
+    scene,
+    'guard_chase',
+    {
+      shirt: '#0284c7',
+      shirtHi: '#38bdf8',
+      shirtShade: '#0369a1',
+      pants: '#0f172a',
+      pantsDark: '#020617',
+      shoe: '#0f172a',
+      hair: '#334155',
+      hairHi: '#64748b',
+      skin: '#f4c7a1',
+      skinShade: '#d9a47c',
+      hat: '#0f172a',
+      glasses: true,
+    },
+    true
+  );
+}
+
 export function buildPixelArtAtlas(scene: Phaser.Scene): void {
   buildTiles(scene);
   buildFoliageAndOutdoorProps(scene);
@@ -1814,4 +1974,5 @@ export function buildPixelArtAtlas(scene: Phaser.Scene): void {
   buildNpcSprites(scene);
   buildInteriorFurniture(scene);
   buildTrafficVehicles(scene);
+  buildPlayerVehiclesAndGuards(scene);
 }

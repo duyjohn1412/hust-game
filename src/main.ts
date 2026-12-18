@@ -17,6 +17,8 @@ worldScene.setCallbacks({
   onOpenPlaceInfo: (info) => hud.openPlaceInfo(info),
   onOpenPoolGame: (config) => hud.openPoolModal(config),
   onOpenJournal: () => hud.openJournal(),
+  onOpenPhone: () => hud.openPhone(),
+  onMissionBanner: (payload) => hud.showMissionBanner(payload),
   getMinimapCanvas: () => hud.getMinimapCanvas(),
 });
 

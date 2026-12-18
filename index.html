@@ -27,9 +27,21 @@
       <canvas id="minimap-canvas" width="232" height="170"></canvas>
     </aside>
 
-    <!-- Top-Center: Active Zone / Floor Banner -->
+    <!-- Top-Center: Active Zone / Floor Banner + GTA Story Objective Strip + Live Event Pill -->
     <div class="location-banner" id="location-banner">
       Cổng Parabol — Khuôn viên ĐH Bách khoa Hà Nội
+    </div>
+    <button type="button" class="story-bar" id="story-bar" title="Bấm để ghim GPS mục tiêu cốt truyện hiện tại">
+      <strong id="story-bar-title">CHƯƠNG 1: Ngày Đầu Qua Cổng Parabol</strong>
+      <span id="story-bar-obj">Gặp Anh Minh SVTN rồi vào Tòa nhà C1 hoàn tất nhập học K71.</span>
+    </button>
+    <div class="live-event-pill" id="live-event-pill" hidden></div>
+
+    <!-- Center Cinematic GTA Mission Banner -->
+    <div class="mission-banner" id="mission-banner" hidden aria-live="assertive">
+      <span class="mission-badge" id="mission-banner-badge">HOÀN THÀNH CHƯƠNG 1</span>
+      <h2 id="mission-banner-title">Ngày Đầu Qua Cổng Parabol</h2>
+      <p id="mission-banner-sub">+100.000đ • Mở khóa Xe đạp [F]</p>
     </div>
 
     <!-- Top-Right: Money, Stamina, Clock & Time Presets -->
@@ -58,10 +70,21 @@
         <span><span class="label">Kiến thức</span> <strong id="hud-knowledge" class="hud-know">12</strong></span>
         <span><span class="label">ĐRL</span> <strong id="hud-drl" class="hud-drl">70</strong></span>
       </div>
-      <button type="button" id="btn-open-journal" class="journal-trigger-btn" title="Mở Sổ Tay Nhiệm Vụ, Easter Eggs & Ba lô [J]">
-        <span id="hud-quest-summary">📋 Nhiệm vụ 0/7 • ⭐ Bí mật 0/8</span>
-        <kbd>J</kbd>
-      </button>
+      <div class="status-row status-vehicle-row">
+        <span class="label">Di chuyển</span>
+        <button type="button" id="hud-vehicle-btn" class="vehicle-pill-btn" title="Nhấn [F] lên/xuống Xe đạp hoặc Wave Đỏ • [H] Còi xe">🚶 Đi bộ [F]</button>
+      </div>
+      <div class="hud-app-row">
+        <button type="button" id="btn-open-journal" class="journal-trigger-btn" title="Mở Sổ Tay Nhiệm Vụ, Easter Eggs & Ba lô [J]">
+          <span id="hud-quest-summary">📋 0/7 • ⭐ 0/8</span>
+          <kbd>J</kbd>
+        </button>
+        <button type="button" id="btn-open-phone" class="phone-trigger-btn" title="Mở Điện thoại eHUST: Tin nhắn, Ship Đồ kiếm tiền, Cửa hàng Xe & Radio [P]">
+          <span>📱 eHUST</span>
+          <span id="phone-unread-dot" class="phone-unread-dot" hidden></span>
+          <kbd>P</kbd>
+        </button>
+      </div>
       <div id="hud-active-quest" class="hud-quest-line" hidden></div>
       <div class="time-presets">
         <button type="button" data-time-preset="07:05" title="Giờ cao điểm đi học">07:05 Cao điểm</button>
@@ -103,8 +126,11 @@
         <span><b>Giữ Q</b> Xuống tầng</span>
         <span><b>C</b> Trèo hàng rào / Lách khe B9</span>
         <span><b>I</b> Ảnh &amp; Thông tin</span>
-        <span><b>J</b> Sổ tay Nhiệm vụ</span>
-        <span><b>M</b> HUSTMap (Zoom trên bản đồ)</span>
+        <span><b>F</b> Xe đạp/Wave Đỏ</span>
+        <span><b>H</b> Còi xe</span>
+        <span><b>J</b> Nhiệm vụ</span>
+        <span><b>P</b> Điện thoại eHUST</span>
+        <span><b>M</b> HUSTMap</span>
       </div>
     </div>
 
@@ -331,6 +357,28 @@
           <button type="button" class="journal-tab" data-journal-tab="items">🎒 Ba lô Vật phẩm</button>
         </div>
         <div id="journal-content" class="journal-content"></div>
+      </div>
+    </dialog>
+
+    <!-- Modal 7: eHUST Smartphone [P] -->
+    <dialog id="phone-dialog" closedby="any" aria-labelledby="phone-title">
+      <div class="dlg-header">
+        <div class="place-header-left">
+          <span class="place-badge">📱 eHUST Mobile • K71</span>
+          <h1 id="phone-title">Điện Thoại Sinh Viên Bách Khoa</h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="btn-close" autofocus>Đóng [Esc]</button>
+        </form>
+      </div>
+      <div class="phone-body">
+        <div class="journal-tabs" role="tablist">
+          <button type="button" class="journal-tab is-active" data-phone-tab="sms">💬 Tin nhắn</button>
+          <button type="button" class="journal-tab" data-phone-tab="delivery">🛵 Ship Đồ</button>
+          <button type="button" class="journal-tab" data-phone-tab="shop">🛒 Cửa hàng</button>
+          <button type="button" class="journal-tab" data-phone-tab="radio">📻 Radio &amp; Cài đặt</button>
+        </div>
+        <div id="phone-content" class="phone-content"></div>
       </div>
     </dialog>
 
