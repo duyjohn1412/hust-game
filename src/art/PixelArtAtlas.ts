@@ -1343,6 +1343,114 @@ function buildInteriorFurniture(scene: Phaser.Scene): void {
     px(ctx, 48, 6, 8, 10, '#facc15');
     register(scene, 'furn_dorm_desk', c);
   }
+
+  // 19. Mechanical Engineering CNC Lathe Machine (96x54)
+  {
+    const [c, ctx] = makeCanvas(96, 54);
+    px(ctx, 4, 44, 88, 7, 'rgba(0,0,0,0.28)');
+    px(ctx, 6, 10, 84, 36, '#1e293b');
+    px(ctx, 8, 12, 56, 22, '#2f684e');
+    px(ctx, 8, 34, 80, 10, '#334155');
+    // Chuck spindle & glass enclosure
+    px(ctx, 14, 16, 44, 14, '#0f172a');
+    px(ctx, 16, 18, 40, 10, '#7dd3fc');
+    px(ctx, 22, 20, 12, 6, '#cbd5e1');
+    px(ctx, 38, 22, 12, 3, '#f97316');
+    // Digital control console on right
+    px(ctx, 66, 8, 22, 26, '#475569');
+    px(ctx, 69, 11, 16, 10, '#090d16');
+    px(ctx, 71, 13, 12, 6, '#22c55e');
+    px(ctx, 70, 24, 5, 4, '#ef4444');
+    px(ctx, 78, 24, 5, 4, '#facc15');
+    register(scene, 'furn_cnc_machine', c);
+  }
+
+  // 20. Electronics / Semiconductor Oscilloscope Bench (118x48)
+  {
+    const [c, ctx] = makeCanvas(118, 48);
+    px(ctx, 4, 39, 110, 7, 'rgba(0,0,0,0.26)');
+    px(ctx, 4, 12, 110, 28, '#1e293b');
+    px(ctx, 6, 14, 106, 14, '#e2e8f0');
+    px(ctx, 6, 28, 106, 10, '#475569');
+    // Oscilloscope with glowing sine wave
+    px(ctx, 14, 4, 28, 16, '#0f172a');
+    px(ctx, 16, 6, 16, 10, '#064e3b');
+    px(ctx, 17, 10, 4, 2, '#4ade80');
+    px(ctx, 21, 8, 4, 2, '#4ade80');
+    px(ctx, 25, 11, 5, 2, '#4ade80');
+    px(ctx, 34, 7, 5, 4, '#38bdf8');
+    // Soldering station & PCB
+    px(ctx, 52, 8, 16, 12, '#0284c7');
+    px(ctx, 74, 16, 22, 9, '#15803d');
+    px(ctx, 78, 18, 6, 5, '#facc15');
+    register(scene, 'furn_oscilloscope_bench', c);
+  }
+
+  // 21. Lounge Sofa & Low Coffee Table (104x48)
+  {
+    const [c, ctx] = makeCanvas(104, 48);
+    px(ctx, 4, 38, 96, 7, 'rgba(0,0,0,0.24)');
+    // Warm wooden-trimmed burgundy lounge sofa
+    px(ctx, 6, 6, 92, 24, '#3a2216');
+    px(ctx, 8, 8, 88, 10, '#991b1b');
+    px(ctx, 10, 16, 40, 10, '#b91c1c');
+    px(ctx, 54, 16, 40, 10, '#b91c1c');
+    // Low oak coffee table in front
+    px(ctx, 24, 29, 56, 12, '#2b1e19');
+    px(ctx, 26, 30, 52, 8, '#c68652');
+    px(ctx, 46, 31, 10, 5, '#f8fafc');
+    register(scene, 'furn_lounge_sofa', c);
+  }
+
+  // 22. HUST Heritage & Trophy Glass Display Case (76x62)
+  {
+    const [c, ctx] = makeCanvas(76, 62);
+    px(ctx, 6, 53, 64, 7, 'rgba(0,0,0,0.28)');
+    px(ctx, 8, 4, 60, 50, '#2b1e19');
+    px(ctx, 11, 7, 54, 42, '#7c4720');
+    px(ctx, 13, 9, 50, 36, '#bae6fd');
+    // Shelves & golden trophies
+    px(ctx, 13, 21, 50, 2, '#4a2b13');
+    px(ctx, 13, 34, 50, 2, '#4a2b13');
+    px(ctx, 20, 12, 8, 9, '#facc15');
+    px(ctx, 36, 11, 10, 10, '#fbbf24');
+    px(ctx, 50, 13, 7, 8, '#e2e8f0');
+    px(ctx, 18, 25, 16, 8, '#b91c1c');
+    px(ctx, 42, 24, 10, 10, '#facc15');
+    register(scene, 'furn_trophy_case', c);
+  }
+
+  // 23. Official Reception & Admin Desk (124x48)
+  {
+    const [c, ctx] = makeCanvas(124, 48);
+    px(ctx, 4, 38, 116, 8, 'rgba(0,0,0,0.28)');
+    px(ctx, 4, 10, 116, 30, '#2b1e19');
+    px(ctx, 6, 12, 112, 11, '#f8fafc');
+    px(ctx, 6, 23, 112, 15, '#7c2d12');
+    px(ctx, 50, 26, 24, 9, '#facc15');
+    px(ctx, 18, 4, 22, 12, '#0f172a');
+    px(ctx, 20, 6, 18, 8, '#38bdf8');
+    px(ctx, 88, 6, 16, 9, '#e2e8f0');
+    register(scene, 'furn_reception_desk', c);
+  }
+
+  // 24. Hanoi Street Eatery Stainless Table (76x46)
+  {
+    const [c, ctx] = makeCanvas(76, 46);
+    px(ctx, 6, 36, 64, 7, 'rgba(0,0,0,0.22)');
+    // Blue plastic stools left & right
+    px(ctx, 6, 16, 10, 14, '#2563eb');
+    px(ctx, 60, 16, 10, 14, '#2563eb');
+    px(ctx, 8, 18, 6, 6, '#60a5fa');
+    px(ctx, 62, 18, 6, 6, '#60a5fa');
+    // Stainless steel tabletop + condiment jars
+    px(ctx, 18, 10, 40, 24, '#475569');
+    px(ctx, 20, 12, 36, 18, '#e2e8f0');
+    px(ctx, 26, 15, 7, 7, '#f8fafc');
+    px(ctx, 35, 16, 5, 6, '#dc2626');
+    px(ctx, 43, 15, 7, 7, '#facc15');
+    register(scene, 'furn_dining_table_vn', c);
+  }
 }
 
 export function buildPixelArtAtlas(scene: Phaser.Scene): void {

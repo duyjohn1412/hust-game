@@ -490,6 +490,7 @@ function buildC7Floors(): Record<number, FloorLayout> {
     const decorations: DecorationDef[] = isGround
       ? [
           { kind: 'rug_red', x: 370, y: 222 },
+          { kind: 'reception_desk', x: 358, y: 66 },
           { kind: 'potted_plant', x: 264, y: 120 },
           { kind: 'potted_plant', x: 576, y: 120 },
           { kind: 'vending', x: 230, y: 420 },
@@ -497,10 +498,10 @@ function buildC7Floors(): Record<number, FloorLayout> {
       : [
           { kind: 'potted_plant', x: 264, y: 120 },
           { kind: 'potted_plant', x: 576, y: 120 },
-          { kind: f >= 7 ? 'pc_desk' : 'class_desk', x: 240, y: 400 },
-          { kind: f >= 7 ? 'pc_desk' : 'class_desk', x: 360, y: 400 },
-          { kind: f >= 7 ? 'pc_desk' : 'class_desk', x: 560, y: 400 },
-          { kind: f >= 7 ? 'pc_desk' : 'class_desk', x: 700, y: 400 },
+          { kind: f >= 7 ? 'oscilloscope_bench' : 'class_desk', x: 235, y: 400 },
+          { kind: f >= 7 ? 'pc_desk' : 'class_desk', x: 370, y: 400 },
+          { kind: f >= 7 ? 'oscilloscope_bench' : 'class_desk', x: 550, y: 400 },
+          { kind: f >= 7 ? 'server_rack' : 'class_desk', x: 710, y: 400 },
           { kind: 'chalkboard', x: 280, y: 310 },
           { kind: 'chalkboard', x: 620, y: 310 },
         ];
@@ -514,11 +515,27 @@ function buildC7Floors(): Record<number, FloorLayout> {
         w: 96,
         h: 48,
         message: isGround
-          ? 'Giờ cao điểm (06:45, 11:30, 17:00) thang máy C7 cực đông và dừng nhiều tầng! Nếu vội hãy đi thang bộ.'
+          ? 'Tòa C7 (10 tầng) — nơi đặt Văn phòng Trường Cơ khí (SME), Trường Điện–Điện tử (SEEE) & Khoa Ngoại ngữ. Giờ cao điểm thang máy cực đông!'
           : f >= 7
-            ? `Lab CNTT C7-${f}02: Dàn máy cấu hình cao cho sinh viên IT1 thực hành lập trình.`
-            : `Giảng đường hiện đại C7-${f}02: Điều hòa mát rượi, đối lập hoàn toàn với cái nóng mùa hè.`,
+            ? `Lab Điện–Điện tử & Viễn thông C7-${f}02: Máy hiện sóng số & bàn mạch thực hành SEEE.`
+            : `Giảng đường hiện đại C7-${f}02: Điều hòa mát rượi, có màn hình chiếu lớn.`,
       },
+      ...(isGround
+        ? [
+            {
+              id: 'c7_f1_vending',
+              kind: 'vending' as const,
+              label: 'Máy bán nước C7 (10.000đ)',
+              x: 230,
+              y: 420,
+              w: 44,
+              h: 52,
+              moneyDelta: -10000,
+              staminaDelta: 18,
+              message: 'Mua lon cà phê/nước ngọt lạnh ở sảnh C7 (-10.000đ, +18 Thể lực)!',
+            },
+          ]
+        : []),
     ];
 
     floors[f] = {
@@ -752,10 +769,12 @@ function buildC1Floors(): Record<number, FloorLayout> {
       doors: [],
       decorations: [
         { kind: 'rug_red', x: 410, y: 360 },
+        { kind: 'reception_desk', x: 620, y: 100 },
+        { kind: 'trophy_case', x: 185, y: 65 },
         { kind: 'potted_plant', x: 375, y: 210 },
         { kind: 'potted_plant', x: 540, y: 210 },
         { kind: 'study_desk', x: 675, y: 245 },
-        { kind: 'bookshelf', x: 140, y: 120 },
+        { kind: 'bookshelf', x: 95, y: 120 },
       ],
       npcs: buildNpcsForArchetype('c1', 'Tòa nhà C1', 'c1', f, 4),
       stairwells,
@@ -927,6 +946,7 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
     | 'mixue'
     | 'bakery'
     | 'canteen'
+    | 'vn_eatery'
     | 'bookstore'
     | 'mart'
     | 'barber'
@@ -934,7 +954,11 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
     | 'cyber'
     | 'soict'
     | 'auditorium'
+    | 'mech_workshop'
+    | 'elec_lab'
     | 'chem_lab'
+    | 'alumni_lounge'
+    | 'huce_arch'
     | 'pool_swim'
     | 'sport'
     | 'medical'
@@ -950,23 +974,33 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
     bp = 'bakery';
   } else if (n.includes('adcbook') || n.includes('nhà sách') || n.includes('hiệu sách')) {
     bp = 'bookstore';
-  } else if (n.includes('winmart') || n.includes('sivimart') || n.includes('tạp hóa') || n.includes('nhà thuốc') || n.includes('hiệu thuốc') || n.includes('viettel') || n.includes('sim thẻ')) {
+  } else if (n.includes('winmart') || n.includes('sivimart') || n.includes('circle k') || n.includes('tạp hóa') || n.includes('nhà thuốc') || n.includes('hiệu thuốc') || n.includes('viettel') || n.includes('sim thẻ')) {
     bp = 'mart';
   } else if (n.includes('barber') || n.includes('cắt tóc')) {
     bp = 'barber';
-  } else if (n.includes('photo') || n.includes('in ấn') || n.includes('giặt là') || n.includes('sửa xe')) {
+  } else if (n.includes('photo') || n.includes('in ấn') || n.includes('in tuần') || n.includes('in tuân') || n.includes('giặt là') || n.includes('sửa xe')) {
     bp = 'photo';
   } else if (n.includes('net') || n.includes('cyber') || n.includes('vikings') || n.includes('laptop') || n.includes('linh kiện') || n.includes('gaming') || n.includes('sửa pc') || n.includes('điện thoại')) {
     bp = 'cyber';
+  } else if (n.includes('phở') || n.includes('bún') || n.includes('cơm') || n.includes('kombo')) {
+    bp = 'vn_eatery';
   } else if (n.includes('bể bơi')) {
     bp = 'pool_swim';
   } else if (arch === 'sport_hall' || n.includes('nhà thi đấu') || n.includes('nhà tc')) {
     bp = 'sport';
   } else if (arch === 'union_c2' || n.includes('hội trường')) {
-    bp = 'auditorium';
+    bp = n.includes('cao đẳng nghề') ? 'mech_workshop' : 'auditorium';
   } else if (arch === 'soict_b1' || n.includes('nhà b1')) {
     bp = 'soict';
-  } else if (arch === 'canteen_cafe' || n.includes('căng tin') || n.includes('căng-tin') || n.includes('nhà ăn') || n.includes('cơm') || n.includes('phở') || n.includes('bún') || n.includes('kombo') || n.includes('trà đá')) {
+  } else if (n.includes('xây dựng')) {
+    bp = 'huce_arch';
+  } else if (n.includes('cựu sinh viên') || n.includes('việt đức') || n.includes('nhà khách') || n.includes('phục vụ tổng hợp') || n.includes('nhà a17')) {
+    bp = 'alumni_lounge';
+  } else if (n.includes('nhà c3') || n.includes('c3b')) {
+    bp = 'mech_workshop';
+  } else if (n.includes('c10') || n.includes('itims') || n.includes('hitech') || n.includes('c6') || n.includes('c15') || n.includes('giảng đường d8')) {
+    bp = 'elec_lab';
+  } else if (arch === 'canteen_cafe' || n.includes('căng tin') || n.includes('căng-tin') || n.includes('nhà ăn') || n.includes('trà đá')) {
     bp = 'canteen';
   } else if (arch === 'chem_lab') {
     bp = 'chem_lab';
@@ -976,7 +1010,7 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
     bp = 'dorm';
   }
 
-  const isCompactShop = ['cafe', 'mixue', 'bakery', 'canteen', 'bookstore', 'mart', 'barber', 'photo', 'cyber'].includes(bp);
+  const isCompactShop = ['cafe', 'mixue', 'bakery', 'canteen', 'vn_eatery', 'bookstore', 'mart', 'barber', 'photo', 'cyber'].includes(bp);
   const maxFloor = isCompactShop ? Math.max(1, Math.min(3, b.levels || 2)) : Math.max(1, Math.min(12, b.levels || 3));
   const hasElevators = !isCompactShop && maxFloor >= 6;
   const W = isCompactShop ? 740 : 880;
@@ -989,6 +1023,7 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
     mixue: 'shop',
     bakery: 'shop',
     canteen: 'canteen',
+    vn_eatery: 'canteen',
     bookstore: 'shop',
     mart: 'shop',
     barber: 'cafe',
@@ -996,7 +1031,11 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
     cyber: 'lab',
     soict: 'lab',
     auditorium: 'auditorium',
+    mech_workshop: 'lab',
+    elec_lab: 'lab',
     chem_lab: 'lab',
+    alumni_lounge: 'library',
+    huce_arch: 'classroom',
     pool_swim: 'pool_swim',
     sport: 'sport',
     medical: 'medical',
@@ -1083,6 +1122,19 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
           { kind: 'canteen_table', x: 470, y: 300 },
           { kind: 'potted_plant', x: 46, y: 46 }
         );
+      } else if (bp === 'vn_eatery') {
+        rooms = [{ id: `${id}_f${f}_eatery`, label: `${b.name} — Quán Ăn Phố Bách Khoa`, kind: rk, x: 20, y: 20, w: W - 40, h: H - 40 }];
+        decorations.push(
+          { kind: 'canteen_counter', x: 200, y: 58 },
+          { kind: 'vending', x: 520, y: 58 },
+          { kind: 'dining_table_vn', x: 105, y: 195 },
+          { kind: 'dining_table_vn', x: 245, y: 195 },
+          { kind: 'dining_table_vn', x: 460, y: 195 },
+          { kind: 'dining_table_vn', x: 105, y: 310 },
+          { kind: 'dining_table_vn', x: 245, y: 310 },
+          { kind: 'dining_table_vn', x: 460, y: 310 },
+          { kind: 'potted_plant', x: 44, y: 46 }
+        );
       } else if (bp === 'bookstore') {
         rooms = [{ id: `${id}_f${f}_book`, label: `${b.name} — Kệ Sách & Giáo trình HUST`, kind: rk, x: 20, y: 20, w: W - 40, h: H - 40 }];
         decorations.push(
@@ -1153,6 +1205,7 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
         rooms = [{ id: `${id}_f1_aud`, label: 'Hội trường Lớn C2 — Sân khấu & Khán phòng', kind: 'auditorium', x: 20, y: 20, w: W - 40, h: H - 40 }];
         decorations.push(
           { kind: 'stage_podium', x: 365, y: 54 },
+          { kind: 'trophy_case', x: 75, y: 44 },
           { kind: 'potted_plant', x: 180, y: 60 },
           { kind: 'potted_plant', x: 670, y: 60 },
           { kind: 'auditorium_row', x: 190, y: 195 },
@@ -1185,6 +1238,7 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
         decorations.push(
           { kind: 'hoop_sport', x: 160, y: 230 },
           { kind: 'hoop_sport', x: 660, y: 230 },
+          { kind: 'trophy_case', x: 400, y: 32 },
           { kind: 'locker', x: 260, y: 42 },
           { kind: 'locker', x: 310, y: 42 },
           { kind: 'locker', x: 540, y: 42 },
@@ -1200,12 +1254,22 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
                 id: `${id}_f1_r1`,
                 label:
                   bp === 'soict'
-                    ? 'Phòng Lab Lập trình & Máy chủ SoICT'
-                    : bp === 'medical'
-                      ? 'Phòng Khám & Điều trị Tầng 1'
-                      : bp === 'dorm'
-                        ? 'Phòng Sinh hoạt Chung & Quản lý KTX'
-                        : `Khu chức năng ${b.name}`,
+                    ? 'Phòng Lab Lập trình & Máy chủ SoICT (P.505 VP Trường)'
+                    : bp === 'mech_workshop'
+                      ? 'Xưởng Thực hành Cơ khí & Máy CNC'
+                      : bp === 'elec_lab'
+                        ? 'Phòng Thí nghiệm Vi mạch – Vật liệu'
+                        : bp === 'alumni_lounge'
+                          ? `Sảnh Đón tiếp & Phòng Giao lưu ${b.name}`
+                          : bp === 'huce_arch'
+                            ? 'Xưởng Đồ án Kiến trúc – Kết cấu (ĐH Xây dựng)'
+                            : bp === 'medical'
+                              ? 'Phòng Khám & Điều trị Tầng 1'
+                              : bp === 'dorm'
+                                ? 'Phòng Sinh hoạt Chung & Quản lý KTX'
+                                : n.includes('c9')
+                                  ? 'Văn phòng Trường Kinh tế (SEM) & Giảng đường'
+                                  : `Khu chức năng ${b.name}`,
                 kind: rk,
                 x: 160,
                 y: 266,
@@ -1217,7 +1281,20 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
               { id: `${id}_f${f}_corr`, label: `Hành lang ${b.name} Tầng ${f}`, kind: 'corridor', x: 20, y: 20, w: W - 40, h: 226 },
               {
                 id: `${id}_f${f}_r1`,
-                label: bp === 'soict' ? `Lab Máy tính B1-${f}01` : bp === 'medical' ? `Phòng Bệnh ${f}01` : bp === 'dorm' ? `Phòng KTX ${f}01` : `Phòng ${f}01`,
+                label:
+                  bp === 'soict'
+                    ? `Lab Máy tính B1-${f}01`
+                    : bp === 'mech_workshop'
+                      ? `Xưởng Thực hành ${f}01`
+                      : bp === 'elec_lab'
+                        ? `Lab Thí nghiệm ${f}01`
+                        : bp === 'medical'
+                          ? `Phòng Bệnh ${f}01`
+                          : bp === 'dorm'
+                            ? `Phòng KTX ${f}01`
+                            : n.includes('c9')
+                              ? `Phòng Kinh tế C9-${f}01`
+                              : `Phòng ${f}01`,
                 kind: rk,
                 x: 160,
                 y: 266,
@@ -1226,7 +1303,20 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
               },
               {
                 id: `${id}_f${f}_r2`,
-                label: bp === 'soict' ? `Phòng Server & AI B1-${f}02` : bp === 'medical' ? `Phòng Xét nghiệm ${f}02` : bp === 'dorm' ? `Phòng KTX ${f}02` : `Phòng ${f}02`,
+                label:
+                  bp === 'soict'
+                    ? `Phòng Server & AI B1-${f}02`
+                    : bp === 'mech_workshop'
+                      ? `Phòng Đồ án Cơ khí ${f}02`
+                      : bp === 'elec_lab'
+                        ? `Phòng Đo lường & Nano ${f}02`
+                        : bp === 'medical'
+                          ? `Phòng Xét nghiệm ${f}02`
+                          : bp === 'dorm'
+                            ? `Phòng KTX ${f}02`
+                            : n.includes('c9')
+                              ? `Phòng Quản trị C9-${f}02`
+                              : `Phòng ${f}02`,
                 kind: rk,
                 x: 450,
                 y: 266,
@@ -1285,6 +1375,54 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
               { kind: 'lab_bench', x: 515, y: 465 }
             );
           }
+        } else if (bp === 'mech_workshop') {
+          decorations.push(
+            { kind: 'cnc_machine', x: 200, y: 340 },
+            { kind: 'cnc_machine', x: 495, y: 340 },
+            { kind: 'lab_bench', x: 200, y: 455 },
+            { kind: 'chalkboard', x: 485, y: 292 },
+            { kind: 'locker', x: 645, y: 450 },
+            { kind: 'potted_plant', x: 185, y: 42 }
+          );
+        } else if (bp === 'elec_lab') {
+          decorations.push(
+            { kind: 'oscilloscope_bench', x: 200, y: 340 },
+            { kind: 'oscilloscope_bench', x: 495, y: 340 },
+            { kind: 'server_rack', x: 210, y: 445 },
+            { kind: 'pc_desk', x: 525, y: 455 },
+            { kind: 'locker', x: 645, y: 450 },
+            { kind: 'potted_plant', x: 185, y: 42 }
+          );
+        } else if (bp === 'alumni_lounge') {
+          if (isGround) {
+            decorations.push(
+              { kind: 'rug_red', x: 380, y: 122 },
+              { kind: 'reception_desk', x: 185, y: 80 },
+              { kind: 'trophy_case', x: 595, y: 55 },
+              { kind: 'lounge_sofa', x: 215, y: 350 },
+              { kind: 'lounge_sofa', x: 495, y: 350 },
+              { kind: 'bookshelf', x: 540, y: 450 },
+              { kind: 'potted_plant', x: 135, y: 42 },
+              { kind: 'potted_plant', x: 705, y: 42 }
+            );
+          } else {
+            decorations.push(
+              { kind: 'lounge_sofa', x: 215, y: 345 },
+              { kind: 'study_desk', x: 515, y: 345 },
+              { kind: 'bookshelf', x: 210, y: 445 },
+              { kind: 'trophy_case', x: 560, y: 435 }
+            );
+          }
+        } else if (bp === 'huce_arch') {
+          decorations.push(
+            ...(isGround ? [{ kind: 'reception_desk' as const, x: 185, y: 80 }] : []),
+            { kind: 'chalkboard', x: 215, y: 290 },
+            { kind: 'bookshelf', x: 520, y: 292 },
+            { kind: 'study_desk', x: 215, y: 365 },
+            { kind: 'study_desk', x: 520, y: 365 },
+            { kind: 'study_desk', x: 215, y: 460 },
+            { kind: 'potted_plant', x: 660, y: 42 }
+          );
         } else if (bp === 'chem_lab') {
           decorations.push(
             { kind: 'lab_bench', x: 200, y: 345 },
@@ -1357,6 +1495,56 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
         h: 42,
         message: `${b.name} (${maxFloor} tầng) — Công trình thực tế ĐH Bách khoa Hà Nội & khu vực lân cận.`,
       });
+      if (bp === 'soict' || bp === 'mech_workshop' || bp === 'elec_lab' || bp === 'huce_arch') {
+        props.push({
+          id: `${id}_f${f}_study_prop`,
+          kind: 'desk',
+          label:
+            bp === 'soict'
+              ? 'Máy trạm Lab SoICT (+1 Kiến thức)'
+              : bp === 'mech_workshop'
+                ? 'Xưởng thực hành CNC (+1 Kiến thức)'
+                : bp === 'elec_lab'
+                  ? 'Bàn thí nghiệm Vi mạch (+1 Kiến thức)'
+                  : 'Bàn vẽ Kiến trúc – Kết cấu (+1 Kiến thức)',
+          x: 255,
+          y: 360,
+          w: 84,
+          h: 46,
+          knowledgeDelta: 1,
+          staminaDelta: -4,
+          message: `Đã tự thực hành chuyên đề tại ${b.name} (+1 Kiến thức, -4 Thể lực)!`,
+        });
+      } else if (bp === 'alumni_lounge' && isGround) {
+        props.push({
+          id: `${id}_f1_heritage`,
+          kind: 'poster',
+          label: 'Góc trưng bày Truyền thống Bách Khoa',
+          x: 595,
+          y: 55,
+          w: 76,
+          h: 58,
+          drlDelta: 1,
+          message: `Tham quan phòng truyền thống & lịch sử kết nối tại ${b.name} (+1 ĐRL)!`,
+        });
+      }
+      if (isGround && (bp === 'sport' || bp === 'soict' || bp === 'lecture' || bp === 'dorm')) {
+        if (bp !== 'sport') {
+          decorations.push({ kind: 'vending', x: 645, y: 120 });
+        }
+        props.push({
+          id: `${id}_f1_vending`,
+          kind: 'vending',
+          label: 'Máy bán nước tự động (10.000đ)',
+          x: bp === 'sport' ? 760 : 645,
+          y: bp === 'sport' ? 440 : 120,
+          w: 44,
+          h: 52,
+          moneyDelta: -10000,
+          staminaDelta: 18,
+          message: `Mua nước mát tại máy bán hàng tự động ${b.name} (-10.000đ, +18 Thể lực)!`,
+        });
+      }
     } else {
       props.push({
         id: `${id}_f${f}_info`,

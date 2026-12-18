@@ -262,7 +262,13 @@ export type DecorationKind =
   | 'hoop_sport'
   | 'mixue_counter'
   | 'bakery_case'
-  | 'dorm_desk';
+  | 'dorm_desk'
+  | 'cnc_machine'
+  | 'oscilloscope_bench'
+  | 'lounge_sofa'
+  | 'trophy_case'
+  | 'reception_desk'
+  | 'dining_table_vn';
 
 export interface DecorationDef {
   kind: DecorationKind;
@@ -294,6 +300,9 @@ export interface InteractableProp {
   h: number;
   message: string;
   staminaDelta?: number;
+  moneyDelta?: number;
+  knowledgeDelta?: number;
+  drlDelta?: number;
   requiresQrGate?: boolean;
 }
 

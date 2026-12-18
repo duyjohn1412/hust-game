@@ -496,7 +496,9 @@ export class HudController {
     this.drlText.textContent = String(snap.drl);
 
     this.minimapLabel.textContent =
-      snap.mode === 'interior' ? `${snap.buildingName} • T${snap.floor}` : 'HUSTMap [M]';
+      snap.mode === 'interior'
+        ? `${snap.buildingName} • T${snap.floor}`
+        : `HUSTMap [M] • ${snap.visitedCount}/${snap.totalBuildings}`;
 
     this.locationBanner.textContent =
       snap.mode === 'interior'

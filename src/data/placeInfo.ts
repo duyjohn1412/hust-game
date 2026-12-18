@@ -286,13 +286,13 @@ export function getPlaceInfoForBuilding(b: BuildingFeature): PlaceInfoEntry {
       ],
       photoCredit: 'HUSTMap & Wikimedia Commons',
       address: 'Trung tâm khuôn viên ĐH Bách khoa Hà Nội (kề Hồ Tiền)',
-      hours: '07:30 – 21:00 (Thứ 2 – Thứ 7) • Tối ưu ôn thi cuối kỳ',
+      hours: 'Thứ 2 – Thứ 6: 08:00 – 21:00 • Thứ 7 & CN: 08:00 – 16:00',
       description:
-        'Tòa thư viện 10 tầng nổi tiếng bậc nhất Việt Nam trong khuôn viên đại học. Sinh viên dùng thẻ SV hoặc QR eHUST qua cổng kiểm soát Tầng 1 để lên các tầng phòng đọc và phòng đa phương tiện.',
+        'Tòa thư viện 10 tầng nổi tiếng bậc nhất Việt Nam trong khuôn viên đại học, phục vụ hàng vạn đầu sách và tài liệu số cho sinh viên Bách Khoa.',
       facts: [
-        'Tầng 1 có chốt Bác bảo vệ kiểm tra thẻ / QR eHUST trước khi qua cửa xoay.',
-        'Có 2 thang máy hoạt động thời gian thực cùng hệ thống thang bộ hai cánh.',
-        'Ngay phía Nam là Điểm trông giữ xe D7–D9 và phía Tây là Hồ Tiền.',
+        'Tầng 1 có chốt Bác bảo vệ kiểm tra thẻ SV / QR eHUST trước khi qua cửa xoay.',
+        'Mở cửa xuyên tuần: 08:00 – 21:00 (Thứ 2–6) và 08:00 – 16:00 (Thứ 7–CN).',
+        'Có 2 thang máy hoạt động thời gian thực cùng hệ thống thang bộ hai cánh; phía Nam là bãi xe D7–D9.',
       ],
       relatedPlaces: ['Điểm trông giữ xe D7-D9', 'Giảng đường D3', 'Giảng đường D5', 'Tòa nhà C7'],
       enterableBuildingId: enterId,
@@ -316,10 +316,10 @@ export function getPlaceInfoForBuilding(b: BuildingFeature): PlaceInfoEntry {
       address: 'Quảng trường C1, Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội',
       hours: 'Giờ hành chính 08:00 – 17:00 (Thứ 2 – Thứ 6)',
       description:
-        'Công trình kiến trúc di sản xây dựng giai đoạn 1963–1966, nổi bật với khối tường trắng gạch hoa gió chính giữa, cột cờ Quảng trường C1, lá cờ đỏ ĐH Bách khoa và dãy hành lang lan can đỏ rực. Là nơi đặt Ban Giám hiệu và Phòng CTSV.',
+        'Công trình kiến trúc di sản xây dựng giai đoạn 1963–1966, trung tâm hành chính cốt lõi nơi đặt văn phòng Ban Giám đốc, Phòng Đào tạo, Phòng Công tác Sinh viên (CTSV), Phòng Hành chính Tổng hợp và Phòng Cơ sở vật chất.',
       facts: [
-        'Hàng cột sảnh C1, hai cây hoa sữa/Lipa và mặt tiền hoa gió trắng là nét kiến trúc biểu tượng của Bách Khoa.',
-        'Tầng 1–2 là nơi sinh viên hay lui tới giải quyết thủ tục giấy tờ với chuyên viên CTSV.',
+        'Hàng cột sảnh C1, mặt tiền hoa gió trắng, cột cờ Quảng trường và hành lang lan can đỏ rực là biểu tượng di sản của Bách Khoa.',
+        'Tầng 1–3 giải quyết các thủ tục hành chính, học bổng, xác nhận sinh viên và Điểm rèn luyện (CTSV / eHUST).',
       ],
       relatedPlaces: ['Tảng Đá Nhà Nấm (Sân C1–C2)', 'Tòa nhà C2 (Hội trường & Đoàn TN)', 'Nhà C3 (Viện Cơ khí)'],
       enterableBuildingId: enterId,
@@ -338,7 +338,7 @@ export function getPlaceInfoForBuilding(b: BuildingFeature): PlaceInfoEntry {
       address: 'Cạnh Quảng trường C1–C2, ĐH Bách khoa Hà Nội',
       hours: '07:30 – 21:00 (theo lịch sự kiện & sinh hoạt CLB)',
       description:
-        'Hội trường C2 lịch sử với tượng đài kỷ niệm phía trước — nơi diễn ra lễ khai giảng, hội thảo, cuộc thi SV và các buổi tập huấn của Đoàn Thanh niên – Hội Sinh viên Bách Khoa.',
+        'Hội trường C2 lịch sử nơi đặt văn phòng Đoàn Thanh niên, Hội Sinh viên, Văn phòng Đảng ủy trường — địa điểm tổ chức hội thảo, cuộc thi SV và các buổi tập huấn hoạt động ngoại khóa.',
       facts: [
         'Bên trong được thiết kế thành khán phòng sân khấu bục gỗ + dãy ghế nhung đỏ tầng 1 và phòng CLB/Đoàn TN ở tầng 2.',
       ],
@@ -363,7 +363,7 @@ export function getPlaceInfoForBuilding(b: BuildingFeature): PlaceInfoEntry {
       address: 'Khu trung tâm ĐH Bách khoa Hà Nội (kề D3 & C15)',
       hours: '07:00 – 21:00',
       description:
-        'Tòa nhà cao tầng hiện đại bậc nhất trong khu lõi giảng đường C với 3 nhánh vươn dài đặc trưng, quy tụ các văn phòng trường/khoa, phòng thí nghiệm và hội trường lớn.',
+        'Tòa nhà cao tầng hiện đại bậc nhất trong khu lõi giảng đường C với 3 nhánh vươn dài đặc trưng, nơi đặt văn phòng Trường Cơ khí (SME), Trường Điện–Điện tử (SEEE), Khoa Ngoại ngữ, Khoa KH&CN Giáo dục cùng nhiều phòng học lý thuyết và lab hiện đại.',
       facts: [
         'Trang bị cụm 2 thang máy tốc độ cao phục vụ từ Tầng 1 lên Tầng 10.',
         'Dưới tầng hầm & sân sau có bãi gửi xe C7 phục vụ sinh viên.',
@@ -390,7 +390,7 @@ export function getPlaceInfoForBuilding(b: BuildingFeature): PlaceInfoEntry {
       address: 'Phía Đông khuôn viên HUST (cạnh Cổng Trần Đại Nghĩa)',
       hours: '06:30 – 21:00',
       description:
-        'Hai dãy giảng đường dài chạy song song (D3 phía Bắc, D5 phía Nam) nối liền trực tiếp ở đầu Đông bởi dãy nhà D3-5 dài vuông góc tạo hình chữ U đặc trưng. Ở giữa sân là Điểm trông giữ xe D3–D5.',
+        'Hai dãy giảng đường dài chạy song song (D3 phía Bắc — nơi đặt văn phòng Khoa Toán – Tin và Khoa Lý luận Chính trị, D5 phía Nam) nối liền trực tiếp ở đầu Đông bởi dãy D3-5 tạo hình chữ U. Ở giữa sân là Điểm trông giữ xe D3–D5.',
       facts: [
         'Tầng 1 tách riêng hai lối vào D3 (Bắc) và D5 (Nam); từ Tầng 2–5 đi xuyên suốt qua Dãy nối D3-5.',
         'Đầu Đông giáp phố Trần Đại Nghĩa, kề Bia đá Cổng Trần Đại Nghĩa và góc Highlands Coffee.',
@@ -416,7 +416,7 @@ export function getPlaceInfoForBuilding(b: BuildingFeature): PlaceInfoEntry {
       address: 'Khu B – Phía Đông trường (gần phố Tạ Quang Bửu)',
       hours: '07:00 – 21:30',
       description:
-        'Trụ sở Trường Công nghệ Thông tin và Truyền thông (SoICT) – nơi sinh viên IT1 học thực hành lập trình, nghiên cứu tại các lab AI/An toàn thông tin và phòng máy chủ.',
+        'Trụ sở Trường Công nghệ Thông tin và Truyền thông (SoICT — Văn phòng Trường tại Phòng 505), nơi sinh viên IT1 thực hành phòng máy tính cấu hình cao và nghiên cứu tại các lab AI, Khoa học Dữ liệu & An toàn thông tin.',
       facts: [
         'Bên trong có sảnh đón sinh viên, phòng máy tính lập trình, phòng Server Lab và Thầy Minh / Anh Khoa K66.',
         'Ngay sân trước có điểm xe điện Ebike Center và dãy máy bán hàng tự động.',
@@ -429,15 +429,16 @@ export function getPlaceInfoForBuilding(b: BuildingFeature): PlaceInfoEntry {
 
   // Real HUSTMap photos for C3, C4, C5, C10, D6, D8, D9, KTX, Sport
   const hustmapDirectMap: Array<[string[], string, string, string]> = [
-    [['Nhà C3', 'C3'], 'assets/photos/hustmap/hm_C3.jpg', 'HUSTMap', 'Khu giảng đường & văn phòng Viện Cơ khí nằm ngay phía Đông Quảng trường C1 (trên trục C3–C4–C5).'],
-    [['Nhà C4', 'C4'], 'assets/photos/hustmap/hm_C4.jpg', 'HUSTMap', 'Khu phòng thí nghiệm Hóa học & Khoa học Sự sống tại dãy C4.'],
-    [['Nhà C5', 'C5'], 'assets/photos/hustmap/hm_C5.jpg', 'HUSTMap', 'Tòa nhà C5 kề bên Nhà xe C5 và giảng đường C10.'],
-    [['Nhà C10', 'C10'], 'assets/photos/hustmap/hm_C10.jpg', 'HUSTMap', 'Tòa nhà thí nghiệm Điện – Điện tử & Tự động hóa ngay đầu trục Quảng trường Ngã 5.'],
-    [['D6', 'D8'], 'assets/photos/hustmap/hm_D8.jpg', 'HUSTMap', 'Cụm giảng đường D6 và tòa nhà D8 cao 11 tầng hiện đại có thang máy phía Tây Hồ Tiền.'],
-    [['D9'], 'assets/photos/hustmap/hm_D9.jpg', 'HUSTMap', 'Giảng đường D9 nằm ngay phía Nam Thư viện Tạ Quang Bửu và bãi xe D7–D9.'],
-    [['Bể bơi'], 'assets/photos/hustmap/hm_beboibk.jpg', 'HUSTMap', 'Bể bơi tiêu chuẩn nằm ngay phía Bắc Sân vận động Bách Khoa và phía Đông Nhà thi đấu (giáp phố Tạ Quang Bửu).'],
+    [['Nhà C3', 'C3b'], 'assets/photos/hustmap/hm_C3.jpg', 'HUSTMap', 'Khu giảng đường, xưởng CNC và văn phòng gắn với Trường Cơ khí (SME), nằm ngay phía Đông Quảng trường C1 trên trục C3–C4–C5.'],
+    [['Nhà C4', 'C4'], 'assets/photos/hustmap/hm_C4.jpg', 'HUSTMap', 'Cụm phòng thí nghiệm và giảng đường gắn với Kỹ thuật Hóa học & Công nghệ Thực phẩm (Trường Hóa và Khoa học Sự sống — HCLS).'],
+    [['Nhà C5', 'C5'], 'assets/photos/hustmap/hm_C5.jpg', 'HUSTMap', 'Tòa nhà gắn với Khoa học & Kỹ thuật Vật liệu, Dệt may — kề bên Nhà xe C5 và giảng đường C10.'],
+    [['Nhà C10', 'C10', 'ITIMS'], 'assets/photos/hustmap/hm_C10.jpg', 'HUSTMap', 'Nơi đặt Văn phòng Khoa Vật lý Kỹ thuật cùng Viện Đào tạo Quốc tế về Khoa học Vật liệu (ITIMS) — nghiên cứu vi mạch bán dẫn, nano & cảm biến hợp tác Pháp–Nhật.'],
+    [['Nhà C9', 'C9'], 'assets/photos/hustmap/hm_C2.jpg', 'HUSTMap', 'Nơi đặt Văn phòng và các lớp học của Trường Kinh tế (SEM) cùng khu Bãi xe C9 phía Tây Quảng trường Ngã 5.'],
+    [['D6', 'D8'], 'assets/photos/hustmap/hm_D8.jpg', 'HUSTMap', 'Cụm giảng đường D6 và tòa nhà D8 — nơi đặt Văn phòng Trường Vật liệu (SMSE) cùng các phòng thí nghiệm vật liệu tiên tiến.'],
+    [['D9'], 'assets/photos/hustmap/hm_D9.jpg', 'HUSTMap', 'Giảng đường D9 phục vụ các lớp lý thuyết quy mô lớn, nằm ngay phía Nam Thư viện Tạ Quang Bửu và bãi xe D7–D9.'],
+    [['Bể bơi'], 'assets/photos/hustmap/hm_beboibk.jpg', 'HUSTMap', 'Bể bơi Bách Khoa (Ngõ 40 Tạ Quang Bửu): mở sáng (05:30–09:00) & chiều tối (15:00–20:00). Vé sinh viên ~25.000–50.000đ/lượt, khách ngoài ~70.000–90.000đ/lượt.'],
     [['Nhà thi đấu', 'Nhà TC'], 'assets/photos/hustmap/hm_sanbongro.jpg', 'HUSTMap', 'Khu luyện tập và thi đấu thể thao trong nhà của ĐH Bách khoa Hà Nội, nằm phía Đông phố Trần Đại Nghĩa, sát Bể bơi và Sân vận động Bách Khoa.'],
-    [['KTX B9', 'Ký túc xá'], 'assets/photos/hustmap/hm_KTX.jpg', 'HUSTMap', 'Khu Ký túc xá sinh viên ĐH Bách khoa Hà Nội tại phố Tạ Quang Bửu (đóng cổng lúc 23h00).'],
+    [['KTX B9', 'Ký túc xá'], 'assets/photos/hustmap/hm_KTX.jpg', 'HUSTMap', 'Khu Ký túc xá sinh viên ĐH Bách khoa Hà Nội (lệ phí nội trú ~550.000–1.050.000đ/SV/tháng tùy phòng 6–10 người). Nội quy nghiêm ngặt PCCC: tuyệt đối cấm nấu ăn trong phòng và đóng cổng lúc 23:00.'],
   ];
 
   for (const [kws, url, credit, desc] of hustmapDirectMap) {
@@ -484,7 +485,7 @@ export function getPlaceInfoForBuilding(b: BuildingFeature): PlaceInfoEntry {
       hours: '08:00 – 18:00',
       description: isEast
         ? 'Nhà khách Bách Khoa nằm cạnh Nhà A17 trên trục phố Tạ Quang Bửu, phục vụ khách mời, chuyên gia và sự kiện của trường.'
-        : 'Ngôi nhà chung của mạng lưới Cựu sinh viên Bách khoa nằm ngay phía Đông Trung tâm Việt Đức, phía Bắc Hồ Tiền và nhìn sang Thư viện Tạ Quang Bửu.',
+        : 'Khánh thành tháng 7/2022, Nhà Cựu sinh viên (BK Alumni House) là công trình dành cho mạng lưới cựu sinh viên Bách khoa đầu tiên tại Việt Nam — nằm ngay cạnh Trung tâm Việt Đức và Hồ Tiền.',
       facts: isEast
         ? ['Nằm kề Nhà A17, Nhà ăn A1-5 và đối diện Trường CNTT Nhà B1 qua phố Tạ Quang Bửu.']
         : ['Vị trí trung tâm cạnh Hồ Tiền, kết nối trực tiếp tới Thư viện Tạ Quang Bửu và Trung tâm Việt Đức.'],
@@ -494,19 +495,29 @@ export function getPlaceInfoForBuilding(b: BuildingFeature): PlaceInfoEntry {
     };
   }
 
-  if (b.category === 'hospital' || n.includes('Bạch Mai') || n.includes('Tim mạch') || n.includes('K2')) {
+  if (b.category === 'hospital' || n.includes('Bạch Mai') || n.includes('Tim mạch') || n.includes('K2') || n.includes('K3') || n.includes('Y tế Bách khoa')) {
+    const isHustMed = n.includes('Y tế Bách khoa');
     return {
       id: `hosp_${b.id}`,
       title: n || 'Bệnh viện Bạch Mai',
-      subtitle: `${b.levels} tầng • Cụm Y tế Giải Phóng`,
-      category: 'Y tế & Khu vực lân cận',
-      photoUrl: 'assets/photos/photo_bach_mai.jpg',
-      photoCredit: 'Wikimedia Commons',
-      address: '78 Giải Phóng, Phương Mai, Đống Đa, Hà Nội',
-      hours: 'Cấp cứu 24/7',
-      description:
-        'Khu khám chữa bệnh thuộc Bệnh viện Bạch Mai nằm ngay bên kia đường Giải Phóng đối diện Cổng Parabol.',
-      facts: ['Bên trong có quầy tiếp đón và buồng bệnh y tế riêng biệt với bác sĩ trực.'],
+      subtitle: isHustMed ? 'Y tế Học đường ĐH Bách khoa Hà Nội' : `${b.levels} tầng • Bệnh viện Bạch Mai (78 Giải Phóng)`,
+      category: 'Y tế & Chăm sóc Sức khỏe',
+      photoUrl: isHustMed ? undefined : 'assets/photos/photo_bach_mai.jpg',
+      photoCredit: isHustMed ? undefined : 'Wikimedia Commons',
+      address: isHustMed ? 'Khu KTX Bách Khoa — Phố Tạ Quang Bửu' : '78 Giải Phóng, Phương Mai, Đống Đa, Hà Nội',
+      hours: isHustMed ? '07:30 – 17:00 & Trực y tế' : 'Cấp cứu A9 trực 24/7',
+      description: isHustMed
+        ? 'Trung tâm Y tế Bách Khoa — đơn vị trực thuộc HUST phụ trách y tế học đường, khám sức khỏe ban đầu, sơ cấp cứu và phòng chống dịch bệnh cho cán bộ và sinh viên toàn trường.'
+        : n.includes('A9')
+          ? 'Trung tâm Cấp cứu A9 (Bệnh viện Bạch Mai) — tuyến đầu tiếp nhận và xử trí cấp cứu các trường hợp nặng, nguy kịch 24/7.'
+          : n.includes('Tim mạch')
+            ? 'Viện Tim mạch Quốc gia (Bệnh viện Bạch Mai) — đơn vị đầu ngành về nội khoa, can thiệp và phẫu thuật tim mạch.'
+            : 'Tòa nhà chuyên khoa, khám chữa bệnh và chẩn đoán hình ảnh trong khuôn viên Bệnh viện Bạch Mai, đối diện Cổng Parabol qua đường Giải Phóng.',
+      facts: [
+        isHustMed
+          ? 'Khám sức khỏe đầu khóa cho tân sinh viên và chăm sóc y tế trực tiếp trong khuôn viên KTX.'
+          : 'Bên trong có quầy tiếp đón y tế, giường bệnh và bác sĩ trực hồi sức (-20.000đ, +60 Thể lực).',
+      ],
       enterableBuildingId: enterId,
       entranceId: entId,
     };
@@ -516,17 +527,17 @@ export function getPlaceInfoForBuilding(b: BuildingFeature): PlaceInfoEntry {
     return {
       id: 'phu_ky',
       title: 'Billiards Phú Kỳ (148 Lê Thanh Nghị)',
-      subtitle: 'Tầng 1 Bàn thường • Tầng 2 Góc khuất & Bi-a độ',
+      subtitle: 'Tầng 1 Bàn thường (~50k/giờ) • Tầng 2 Góc khuất & Bi-a độ',
       category: 'Giải trí & Quán phố Bách Khoa',
-      address: '148 Lê Thanh Nghị, Hai Bà Trưng, Hà Nội (cạnh khu KTX)',
+      address: '148 Lê Thanh Nghị, Hai Bà Trưng, Hà Nội (gần ngã tư Trần Đại Nghĩa)',
       hours: '09:00 – 02:00 đêm',
       description:
-        'Quán bi-a ruột của sinh viên Bách Khoa – Xây dựng – Kinh tế Quốc dân khu Tam giác Bách Khoa. Lại gần bất kỳ bàn bi-a nào bấm [E] để chơi minigame 8-Ball Pool trực tiếp!',
+        'CLB Bida quen thuộc của sinh viên Bách Khoa – Xây dựng – Kinh tế Quốc dân với gần 30 bàn tiêu chuẩn, mức giá tầm trung từ ~50.000đ/giờ. Lại gần bất kỳ bàn bi-a nào bấm [E] để chơi minigame 8-Ball Pool!',
       facts: [
         'Tầng 1 có 4 bàn chơi giao hữu với bạn phòng B9 (+50.000đ nếu thắng).',
         'Tầng 2 là khu góc khuất VIP với Hùng "Rồng" và kèo độ (+100.000đ / -50.000đ).',
       ],
-      relatedPlaces: ['KTX B9', 'Căng tin B5-9'],
+      relatedPlaces: ['KTX B9', 'Sân vận động Bách Khoa', 'Căng tin B5-9'],
       missingPhotoHint:
         'Chưa có ảnh thực tế mặt tiền / biển hiệu Billiards Phú Kỳ 148 Lê Thanh Nghị (public/assets/photos/photo_phu_ky.jpg).',
       enterableBuildingId: enterId,
@@ -534,14 +545,36 @@ export function getPlaceInfoForBuilding(b: BuildingFeature): PlaceInfoEntry {
     };
   }
 
+  if (n.includes('Xây dựng')) {
+    return {
+      id: `huce_${b.id}`,
+      title: n,
+      subtitle: 'Trường Đại học Xây dựng Hà Nội (HUCE)',
+      category: 'Trường lân cận — Bách Kinh Xây',
+      address: 'Số 55 Giải Phóng, Hai Bà Trưng, Hà Nội',
+      hours: '06:30 – 21:00',
+      description:
+        'Công trình giảng đường / thư viện của Trường Đại học Xây dựng Hà Nội (số 55 Giải Phóng), giáp ngay phía Nam khu giảng đường D8–D9 Bách Khoa và nối thông ra phố Trần Đại Nghĩa – Lê Thanh Nghị.',
+      facts: [
+        'Cùng với ĐH Bách khoa Hà Nội và ĐH Kinh tế Quốc dân tạo nên cụm "Tam giác Bách – Kinh – Xây".',
+        'Vào bên trong để tham quan xưởng vẽ đồ án kiến trúc – kết cấu và trò chuyện với sinh viên Xây dựng.',
+      ],
+      missingPhotoHint: `Chưa có ảnh thực tế mặt tiền "${n}" (55 Giải Phóng).`,
+      enterableBuildingId: enterId,
+      entranceId: entId,
+    };
+  }
+
   const customMissingHints: Array<[string, string, string, string]> = [
-    ['ADCBook', 'Hiệu sách, văn phòng phẩm & giáo trình khu phố Trần Đại Nghĩa – Tạ Quang Bửu.', 'Chưa có ảnh mặt tiền ADCBook khu Bách Khoa (photo_adcbook.jpg).', 'Phố Tạ Quang Bửu – Trần Đại Nghĩa'],
-    ['Highlands Coffee', 'Quán cà phê biểu tượng ngay góc ngã tư trước Bia đá Cổng Trần Đại Nghĩa — nơi sinh viên HUST ngồi chạy deadline, họp nhóm và ôn thi.', 'Chưa có ảnh mặt tiền Highlands Coffee Bách Khoa (photo_highlands.jpg).', 'Góc Phố Trần Đại Nghĩa × Phố Tạ Quang Bửu (trước Bia đá Cổng TĐN)'],
-    ['Mixue', 'Quán trà sữa – kem sinh viên giá rẻ sát khu cổng và phố ăn vặt Bách Khoa.', 'Chưa có ảnh cửa hàng Mixue khu Bách Khoa (photo_mixue.jpg).', 'Phố Trần Đại Nghĩa'],
-    ['Paris Gâteaux', 'Tiệm bánh ngọt – cà phê góc phố sinh viên Bách Khoa.', 'Chưa có ảnh mặt tiền Paris Gâteaux Bách Khoa (photo_paris_gateaux.jpg).', 'Phố Tạ Quang Bửu'],
+    ['ADCBook', 'Hệ thống nhà sách & thiết bị giáo dục lớn (cơ sở gần Bách Khoa tại 75A Trần Đại Nghĩa), chuyên giáo trình đại cương, sách tham khảo và văn phòng phẩm.', 'Chưa có ảnh mặt tiền ADCBook khu Bách Khoa (photo_adcbook.jpg).', 'Phố Trần Đại Nghĩa (khu 75A Trần Đại Nghĩa)'],
+    ['Highlands Coffee', 'Quán cà phê biểu tượng ngay góc ngã tư trước Bia đá Cổng Trần Đại Nghĩa. Menu thực tế: Phin Sữa Đá 29k (S) – 39k (M) – 45k (L), Freeze Trà Xanh 49k–65k, Trà trái cây 35k–65k.', 'Chưa có ảnh mặt tiền Highlands Coffee Bách Khoa (photo_highlands.jpg).', 'Góc Phố Trần Đại Nghĩa × Phố Tạ Quang Bửu (trước Bia đá Cổng TĐN)'],
+    ['Mixue', 'Cửa hàng kem & trà sữa giá rẻ quen thuộc của sinh viên: Kem ốc quế 10.000đ, Trà chanh/Ô long 15.000đ, Trà đào/Chanh dây 20k–22k, Trà sữa trân châu 25.000đ.', 'Chưa có ảnh cửa hàng Mixue khu Bách Khoa (photo_mixue.jpg).', 'Phố Trần Đại Nghĩa'],
+    ['Paris Gâteaux', 'Tiệm bánh ngọt – cà phê kiểu Pháp phục vụ đồ ăn sáng, bánh kem và đồ uống ngay trục phố sinh viên Bách Khoa.', 'Chưa có ảnh mặt tiền Paris Gâteaux Bách Khoa (photo_paris_gateaux.jpg).', 'Phố Trần Đại Nghĩa'],
+    ['Cao đẳng Nghề', 'Trường Cao đẳng Nghề Bách khoa Hà Nội (HACTECH), thành lập năm 2009 trực thuộc BK Holdings (92A Lê Thanh Nghị), đào tạo thực hành kỹ thuật tay nghề cao Cơ khí, Điện–Điện tử, CNTT.', 'Chưa có ảnh cổng Trường Cao đẳng Nghề Bách khoa (photo_hactech.jpg).', 'Khu Tạ Quang Bửu – 92A Lê Thanh Nghị'],
+    ['Nhà A17', 'Tòa nhà chức năng thuộc khu Tạ Quang Bửu (số 17 Tạ Quang Bửu), nơi bố trí các phòng học kỹ năng, ngoại ngữ và văn phòng chương trình hợp tác quốc tế.', 'Chưa có ảnh mặt tiền Nhà A17 (photo_a17.jpg).', 'Số 17 Tạ Quang Bửu, HUST'],
     ['Căng tin', 'Khu ăn uống bình dân phục vụ cơm sinh viên, bún phở và nước giải khát từ sáng đến tối.', 'Chưa có ảnh khu Căng tin / Nhà ăn sinh viên (photo_canteen.jpg).', 'Khu nội trú & giảng đường Bách Khoa'],
-    ['HiTech', 'Trung tâm Nghiên cứu Công nghệ cao & các phòng Lab liên ngành (ITIMS / Việt Đức) của HUST.', 'Chưa có ảnh thực tế tòa HiTech / ITIMS / Việt Đức (photo_hitech.jpg).', 'Khu nghiên cứu ĐH Bách khoa Hà Nội'],
-    ['Việt Đức', 'Trung tâm Việt – Đức (VDZ) nơi tổ chức lớp tiếng Đức và nghiên cứu hợp tác quốc tế.', 'Chưa có ảnh thực tế Trung tâm Việt Đức D2C (photo_viet_duc.jpg).', 'Sân D2 – Hồ Tiền'],
+    ['HiTech', 'Trung tâm Nghiên cứu Công nghệ cao & các phòng Lab liên ngành (ITIMS / Vật liệu / Bán dẫn) của HUST.', 'Chưa có ảnh thực tế tòa HiTech (photo_hitech.jpg).', 'Khu nghiên cứu phía Đông Nhà C1, HUST'],
+    ['Việt Đức', 'Trung tâm Hợp tác KHKT Việt – Đức (VDZ), thành lập từ năm 1999 giữa HUST và DAAD — chuyên đào tạo tiếng Đức và hợp tác nghiên cứu Đức–Việt.', 'Chưa có ảnh thực tế Trung tâm Việt Đức (photo_viet_duc.jpg).', 'Cạnh Nhà Cựu sinh viên & phía Bắc Hồ Tiền, HUST'],
   ];
 
   for (const [kw, desc, hint, addr] of customMissingHints) {

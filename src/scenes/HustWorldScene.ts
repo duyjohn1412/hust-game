@@ -59,6 +59,8 @@ export interface HudCallbacks {
   getMinimapCanvas: () => HTMLCanvasElement | null;
 }
 
+const SAVE_STORAGE_KEY = 'hust_sandbox_save_v1';
+
 export interface GameSnapshot {
   mode: 'overworld' | 'interior';
   buildingId: EnterableBuildingId | null;
@@ -82,6 +84,8 @@ export interface GameSnapshot {
   playerY: number;
   gpsTarget: { name: string; x: number; y: number } | null;
   elevators: ElevatorCabinState[];
+  visitedCount: number;
+  totalBuildings: number;
 }
 
 interface ActiveInteraction {
@@ -167,6 +171,15 @@ export class HustWorldScene extends Phaser.Scene {
   private interiorTransitionLock = false;
   private staminaRegenCooldown = 0;
 
+  // Performance caches & exploration save state
+  private lastPromptText: string | null = '__init__';
+  private lastGpsDrawKey = '';
+  private lastNightKey = '';
+  private minimapStaticCanvas: HTMLCanvasElement | null = null;
+  private readonly minimapStaticScale = 0.25;
+  private visitedBuildings: Set<string> = new Set();
+  private readonly totalEnterableBuildings = MAP_DATA.buildings.filter((b) => Boolean(b.enterableId)).length;
+
   // Fixed integer gameplay zoom (NO zoom during gameplay!). Minimap has its own zoom!
   private readonly gameplayZoom = 1.0;
   private minimapZoom = 0.11;
@@ -247,7 +260,9 @@ export class HustWorldScene extends Phaser.Scene {
   }
 
   public create(): void {
+    this.loadProgress();
     buildPixelArtAtlas(this);
+    this.buildStaticMinimapCache();
     this.buildSpatialGrid();
     this.initAmbientNpcs();
     this.initOutdoorStoryNpcs();
@@ -427,10 +442,11 @@ export class HustWorldScene extends Phaser.Scene {
     for (const item of OUTDOOR_NPCS) {
       const lm = this.mapData.landmarks.find((l) => l.id === item.landmarkId);
       if (!lm) continue;
+      const [sx, sy] = this.findSafeOverworldPos(lm.x + item.offsetX, lm.y + item.offsetY);
       this.outdoorStoryNpcs.push({
         ...item.npc,
-        x: lm.x + item.offsetX,
-        y: lm.y + item.offsetY,
+        x: sx,
+        y: sy,
       });
     }
   }
@@ -1098,6 +1114,12 @@ export class HustWorldScene extends Phaser.Scene {
       mixue_counter: 'furn_mixue_counter',
       bakery_case: 'furn_bakery_case',
       dorm_desk: 'furn_dorm_desk',
+      cnc_machine: 'furn_cnc_machine',
+      oscilloscope_bench: 'furn_oscilloscope_bench',
+      lounge_sofa: 'furn_lounge_sofa',
+      trophy_case: 'furn_trophy_case',
+      reception_desk: 'furn_reception_desk',
+      dining_table_vn: 'furn_dining_table_vn',
     };
 
     for (const dec of layout.decorations) {
@@ -1650,6 +1672,12 @@ export class HustWorldScene extends Phaser.Scene {
       if (dec.kind === 'stage_podium' && hitRect({ x: dec.x + 6, y: dec.y + 8, w: 138, h: 38 })) return true;
       if (dec.kind === 'cafe_table' && hitRect({ x: dec.x + 6, y: dec.y + 8, w: 42, h: 28 })) return true;
       if (dec.kind === 'canteen_table' && hitRect({ x: dec.x + 8, y: dec.y + 8, w: 68, h: 26 })) return true;
+      if (dec.kind === 'cnc_machine' && hitRect({ x: dec.x + 4, y: dec.y + 8, w: 88, h: 38 })) return true;
+      if (dec.kind === 'oscilloscope_bench' && hitRect({ x: dec.x + 6, y: dec.y + 8, w: 106, h: 32 })) return true;
+      if (dec.kind === 'lounge_sofa' && hitRect({ x: dec.x + 6, y: dec.y + 8, w: 92, h: 32 })) return true;
+      if (dec.kind === 'trophy_case' && hitRect({ x: dec.x + 6, y: dec.y + 8, w: 64, h: 46 })) return true;
+      if (dec.kind === 'reception_desk' && hitRect({ x: dec.x + 6, y: dec.y + 8, w: 112, h: 32 })) return true;
+      if (dec.kind === 'dining_table_vn' && hitRect({ x: dec.x + 6, y: dec.y + 8, w: 64, h: 30 })) return true;
     }
     return false;
   }
@@ -1715,28 +1743,56 @@ export class HustWorldScene extends Phaser.Scene {
     }
     this.nightOverlay.setFillStyle(color, alpha);
 
-    // Warm Hanoi streetlamp pools at dusk & night!
-    this.lampGlowGfx.clear();
-    if (!inside && (h >= 17.5 || h < 6.2)) {
-      const glowAlpha = h >= 19 || h < 5.5 ? 0.22 : 0.12;
-      const cam = this.cameras.main.worldView;
-      for (const [lx, ly] of this.lampCoords) {
-        if (lx < cam.x - 140 || lx > cam.right + 140 || ly < cam.y - 140 || ly > cam.bottom + 140) continue;
-        this.lampGlowGfx.fillStyle(0xfde68a, glowAlpha * 0.55);
-        this.lampGlowGfx.fillCircle(lx, ly - 24, 72);
-        this.lampGlowGfx.fillStyle(0xfef3c7, glowAlpha);
-        this.lampGlowGfx.fillCircle(lx, ly - 32, 34);
+    // Warm Hanoi streetlamp pools at dusk & night (skipped during bright daytime!)
+    const showLamps = !inside && (h >= 17.5 || h < 6.2);
+    if (!showLamps) {
+      if (this.lastNightKey !== 'day') {
+        this.lampGlowGfx.clear();
+        this.lastNightKey = 'day';
       }
+      return;
+    }
+
+    const cam = this.cameras.main.worldView;
+    const nightBucket = h >= 19 || h < 5.5 ? 'dark' : 'dusk';
+    const nextKey = `${nightBucket}_${Math.round(cam.x / 16)}_${Math.round(cam.y / 16)}`;
+    if (nextKey === this.lastNightKey) return;
+    this.lastNightKey = nextKey;
+
+    this.lampGlowGfx.clear();
+    const glowAlpha = nightBucket === 'dark' ? 0.22 : 0.12;
+    for (const [lx, ly] of this.lampCoords) {
+      if (lx < cam.x - 140 || lx > cam.right + 140 || ly < cam.y - 140 || ly > cam.bottom + 140) continue;
+      this.lampGlowGfx.fillStyle(0xfde68a, glowAlpha * 0.55);
+      this.lampGlowGfx.fillCircle(lx, ly - 24, 72);
+      this.lampGlowGfx.fillStyle(0xfef3c7, glowAlpha);
+      this.lampGlowGfx.fillCircle(lx, ly - 32, 34);
     }
   }
 
   private drawGpsGuide(): void {
+    if (!this.gpsTarget) {
+      if (this.lastGpsDrawKey !== '') {
+        this.gpsGraphic.clear();
+        this.lastGpsDrawKey = '';
+      }
+      return;
+    }
+    const nextKey = `${Math.round(this.playerX / 2)}_${Math.round(this.playerY / 2)}_${this.gpsTarget.x}_${this.gpsTarget.y}`;
+    if (nextKey === this.lastGpsDrawKey) return;
+    this.lastGpsDrawKey = nextKey;
+
     this.gpsGraphic.clear();
-    if (!this.gpsTarget) return;
     this.gpsGraphic.lineStyle(5, 0xfacc15, 0.88);
     this.strokeDashedPath(this.gpsGraphic, [[this.playerX, this.playerY], [this.gpsTarget.x, this.gpsTarget.y]], 22, 14);
     this.gpsGraphic.fillStyle(0xfacc15, 0.95);
     this.gpsGraphic.fillCircle(this.gpsTarget.x, this.gpsTarget.y, 12);
+  }
+
+  private emitPromptIfChanged(prompt: string | null): void {
+    if (prompt === this.lastPromptText) return;
+    this.lastPromptText = prompt;
+    this.callbacks?.onPromptChange(prompt);
   }
 
   // =========================================================================
@@ -1744,7 +1800,7 @@ export class HustWorldScene extends Phaser.Scene {
   // =========================================================================
   private detectNearbyInteraction(): void {
     if (this.isTalking) {
-      this.callbacks?.onPromptChange(null);
+      this.emitPromptIfChanged(null);
       this.proximityTag.setVisible(false);
       return;
     }
@@ -1924,7 +1980,7 @@ export class HustWorldScene extends Phaser.Scene {
     }
 
     this.currentInteraction = found;
-    this.callbacks?.onPromptChange(found ? found.prompt : null);
+    this.emitPromptIfChanged(found ? found.prompt : null);
   }
 
   private nearRect(rx: number, ry: number, rw: number, rh: number, pad: number): boolean {
@@ -1966,6 +2022,50 @@ export class HustWorldScene extends Phaser.Scene {
       this.callbacks?.onOpenFullMap();
     }
     this.emitHudSnapshot();
+    this.saveProgress();
+  }
+
+  private loadProgress(): void {
+    try {
+      const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as Partial<{
+        money: number;
+        stamina: number;
+        knowledge: number;
+        drl: number;
+        tqbQrUnlocked: boolean;
+        visited: string[];
+      }>;
+      if (typeof saved.money === 'number') this.money = Math.max(0, saved.money);
+      if (typeof saved.stamina === 'number') this.stamina = Phaser.Math.Clamp(saved.stamina, 10, this.maxStamina);
+      if (typeof saved.knowledge === 'number') this.knowledge = Math.max(0, saved.knowledge);
+      if (typeof saved.drl === 'number') this.drl = Math.max(0, saved.drl);
+      if (typeof saved.tqbQrUnlocked === 'boolean') this.tqbQrUnlocked = saved.tqbQrUnlocked;
+      if (Array.isArray(saved.visited)) {
+        this.visitedBuildings = new Set(saved.visited.filter((v): v is string => typeof v === 'string'));
+      }
+    } catch {
+      // Ignore corrupted localStorage payloads
+    }
+  }
+
+  private saveProgress(): void {
+    try {
+      window.localStorage.setItem(
+        SAVE_STORAGE_KEY,
+        JSON.stringify({
+          money: this.money,
+          stamina: Math.round(this.stamina),
+          knowledge: this.knowledge,
+          drl: this.drl,
+          tqbQrUnlocked: this.tqbQrUnlocked,
+          visited: Array.from(this.visitedBuildings),
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
   }
 
   private handlePrimaryAction(): void {
@@ -2030,11 +2130,25 @@ export class HustWorldScene extends Phaser.Scene {
         this.callbacks?.onOpenQrGate();
         return;
       }
+      if (act.prop.moneyDelta && act.prop.moneyDelta < 0 && this.money < -act.prop.moneyDelta) {
+        this.callbacks?.onToast('Không đủ tiền mặt! Ghé Quán ăn/Cà phê hoặc thắng Bi-a Phú Kỳ để kiếm thêm nhé.', 'warn');
+        return;
+      }
+      if (act.prop.moneyDelta) {
+        this.money = Math.max(0, this.money + act.prop.moneyDelta);
+      }
       if (act.prop.staminaDelta) {
         this.stamina = Phaser.Math.Clamp(this.stamina + act.prop.staminaDelta, 0, this.maxStamina);
       }
+      if (act.prop.knowledgeDelta) {
+        this.knowledge += act.prop.knowledgeDelta;
+      }
+      if (act.prop.drlDelta) {
+        this.drl += act.prop.drlDelta;
+      }
       this.callbacks?.onToast(act.prop.message, 'info');
       this.emitHudSnapshot();
+      this.saveProgress();
       return;
     }
 
@@ -2308,8 +2422,19 @@ export class HustWorldScene extends Phaser.Scene {
       this.rebuildInteriorGraphics();
       this.cameras.main.fadeIn(150, 10, 14, 24);
       this.interiorTransitionLock = false;
+      const isFirstVisit = !this.visitedBuildings.has(buildingId);
+      if (isFirstVisit) {
+        this.visitedBuildings.add(buildingId);
+        this.drl += 1;
+      }
+      this.saveProgress();
       this.emitHudSnapshot();
-      this.callbacks?.onToast(`Đã mở cửa vào ${entered.def.name} — ${entered.layout.title}`, 'info');
+      this.callbacks?.onToast(
+        isFirstVisit
+          ? `Khám phá mới: ${entered.def.name} (${this.visitedBuildings.size}/${this.totalEnterableBuildings}) • +1 ĐRL!`
+          : `Đã mở cửa vào ${entered.def.name} — ${entered.layout.title}`,
+        isFirstVisit ? 'success' : 'info'
+      );
     });
   }
 
@@ -2373,6 +2498,7 @@ export class HustWorldScene extends Phaser.Scene {
     this.tqbQrUnlocked = true;
     this.callbacks?.onToast('Đã chào bác bảo vệ & quét mã QR eHUST thành công! Cổng Thư viện TQB đã mở.', 'success');
     this.emitHudSnapshot();
+    this.saveProgress();
   }
 
   public setGameTimePreset(hour: number, minute: number): void {
@@ -2440,6 +2566,7 @@ export class HustWorldScene extends Phaser.Scene {
       this.callbacks?.onToast('🎱 Thua nhẹ ván giao hữu! Bấm Chơi lại nếu muốn phục thù.', 'info');
     }
     this.emitHudSnapshot();
+    this.saveProgress();
   }
 
   private resolveCurrentZoneName(px: number, py: number): string {
@@ -2481,7 +2608,63 @@ export class HustWorldScene extends Phaser.Scene {
       playerY: wy,
       gpsTarget: this.gpsTarget,
       elevators: cabins.map((c) => ({ ...c })),
+      visitedCount: this.visitedBuildings.size,
+      totalBuildings: this.totalEnterableBuildings,
     });
+  }
+
+  private buildStaticMinimapCache(): void {
+    const s = this.minimapStaticScale;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.ceil(this.mapData.meta.width * s));
+    canvas.height = Math.max(1, Math.ceil(this.mapData.meta.height * s));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.scale(s, s);
+    ctx.fillStyle = '#1b2824';
+    ctx.fillRect(0, 0, this.mapData.meta.width, this.mapData.meta.height);
+
+    for (const l of this.mapData.leisures) {
+      ctx.fillStyle = l.kind === 'stadium' ? '#2d6a4f' : '#264632';
+      ctx.beginPath();
+      l.polygon.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.fillStyle = '#38bdf8';
+    for (const w of this.mapData.waters) {
+      ctx.beginPath();
+      w.polygon.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    for (const r of this.mapData.roads) {
+      ctx.strokeStyle = r.highway === 'primary' ? '#94a3b8' : r.highway === 'secondary' ? '#64748b' : '#475569';
+      ctx.lineWidth = r.highway === 'primary' ? 120 : r.highway === 'secondary' ? 88 : 44;
+      ctx.beginPath();
+      r.points.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.stroke();
+    }
+
+    for (const b of this.mapData.buildings) {
+      const isFlagship = ['tqb', 'd3_d5', 'c7', 'b9', 'c1', 'phu_ky'].includes(b.enterableId ?? '');
+      ctx.fillStyle = isFlagship
+        ? '#f59e0b'
+        : b.category === 'hospital'
+          ? '#60a5fa'
+          : b.category === 'academic' || b.category === 'library'
+            ? '#eab308'
+            : '#cbd5e1';
+      ctx.beginPath();
+      b.polygon.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    this.minimapStaticCanvas = canvas;
   }
 
   // =========================================================================
@@ -2539,7 +2722,7 @@ export class HustWorldScene extends Phaser.Scene {
       return;
     }
 
-    // Overworld Minimap (clean dark urban cartography)
+    // Overworld Minimap (pre-rendered offscreen cache + dynamic GPS/player)
     ctx.fillStyle = '#1b2824';
     ctx.fillRect(0, 0, cw, ch);
 
@@ -2548,47 +2731,8 @@ export class HustWorldScene extends Phaser.Scene {
     ctx.scale(this.minimapZoom, this.minimapZoom);
     ctx.translate(-this.playerX, -this.playerY);
 
-    // Park & Stadium
-    for (const l of this.mapData.leisures) {
-      ctx.fillStyle = l.kind === 'stadium' ? '#2d6a4f' : '#264632';
-      ctx.beginPath();
-      l.polygon.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Hồ Tiền
-    ctx.fillStyle = '#38bdf8';
-    for (const w of this.mapData.waters) {
-      ctx.beginPath();
-      w.polygon.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Roads
-    for (const r of this.mapData.roads) {
-      ctx.strokeStyle = r.highway === 'primary' ? '#94a3b8' : r.highway === 'secondary' ? '#64748b' : '#475569';
-      ctx.lineWidth = r.highway === 'primary' ? 120 : r.highway === 'secondary' ? 88 : 44;
-      ctx.beginPath();
-      r.points.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-      ctx.stroke();
-    }
-
-    // Buildings (color-coded by role)
-    for (const b of this.mapData.buildings) {
-      const isFlagship = ['tqb', 'd3_d5', 'c7', 'b9', 'c1', 'phu_ky'].includes(b.enterableId ?? '');
-      ctx.fillStyle = isFlagship
-        ? '#f59e0b'
-        : b.category === 'hospital'
-          ? '#60a5fa'
-          : b.category === 'academic' || b.category === 'library'
-            ? '#eab308'
-            : '#cbd5e1';
-      ctx.beginPath();
-      b.polygon.forEach(([x, y], idx) => (idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-      ctx.closePath();
-      ctx.fill();
+    if (this.minimapStaticCanvas) {
+      ctx.drawImage(this.minimapStaticCanvas, 0, 0, this.mapData.meta.width, this.mapData.meta.height);
     }
 
     if (this.gpsTarget) {
