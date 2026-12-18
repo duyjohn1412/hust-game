@@ -763,6 +763,36 @@ def main() -> None:
     add_prop(748, 1460, 'bus_stop', force=True)      # Điểm xe buýt Đường Giải Phóng
     add_prop(1780, 304, 'bus_stop', force=True)      # Điểm xe buýt Đường Đại Cồ Việt
 
+    # Gate guard booths (Chốt bảo vệ cổng trường)
+    add_prop(795, 1618, 'guard_booth', force=True)   # Chốt Cổng Parabol
+    add_prop(1375, 342, 'guard_booth', force=True)   # Chốt Cổng Đại Cồ Việt
+    add_prop(2662, 1622, 'guard_booth', force=True)  # Chốt Cổng Trần Đại Nghĩa
+    add_prop(3405, 1088, 'guard_booth', force=True)  # Chốt Cổng KTX B9
+
+    # Real Bank ATM Clusters (VietinBank/BIDV/Agribank per HUSTMap)
+    add_prop(2260, 1750, 'atm_kiosk', force=True)    # Dãy ATM gần D3 – Đại lộ Parabol
+    add_prop(1615, 342, 'atm_kiosk', force=True)     # ATM gần Cổng Đại Cồ Việt
+    add_prop(3710, 1755, 'atm_kiosk', force=True)    # ATM góc Phố Tạ Quang Bửu
+
+    # Official Motorbike Parking Signs (Biển P gửi xe)
+    for px_s, py_s in [
+        (2585, 1340), (2220, 2060), (1775, 2340),
+        (1760, 1395), (880, 1210), (3315, 1850),
+    ]:
+        add_prop(px_s, py_s, 'sign_parking', force=True)
+
+    # Hanoi Street Food Carts (Xe đẩy bánh mì / đồ ăn vặt vỉa hè)
+    add_prop(2895, 2245, 'food_cart', force=True)    # Xe bánh mì TĐN gần ADCBook
+    add_prop(1750, 3365, 'food_cart', force=True)    # Xe đồ ăn vặt Lê Thanh Nghị
+    add_prop(2680, 3365, 'food_cart', force=True)    # Xe bánh mì góc LTN × TĐN
+
+    # Tidy Campus & Sidewalk Trash Bins
+    for tx_b, ty_b in [
+        (1320, 810), (1590, 810), (1350, 1638), (1980, 1638),
+        (1475, 2495), (2898, 1980), (2350, 3365), (3665, 3365),
+    ]:
+        add_prop(tx_b, ty_b, 'trash_bin', force=True)
+
     # Iconic Hanoi Trà đá vỉa hè stalls
     add_prop(2758, 1755, 'tea_stall', force=True)    # Quán Cô Ba Trà Đá Cổng Trần Đại Nghĩa (Bia đá)
     add_prop(3340, 1085, 'tea_stall', force=True)    # Trà đá Cổng KTX B9

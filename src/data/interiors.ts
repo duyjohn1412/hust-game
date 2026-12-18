@@ -116,6 +116,15 @@ function buildTqbFloors(): Record<number, FloorLayout> {
       const decorations: DecorationDef[] = [
         { kind: 'rug_red', x: 430, y: 40 },
         { kind: 'rug_red', x: 430, y: 315 },
+        { kind: 'hust_banner', x: 240, y: 120 },
+        { kind: 'hust_banner', x: 644, y: 120 },
+        { kind: 'wall_clock', x: 478, y: 214 },
+        { kind: 'ac_unit', x: 356, y: 212 },
+        { kind: 'ac_unit', x: 564, y: 212 },
+        { kind: 'reception_desk', x: 165, y: 26 },
+        { kind: 'lounge_sofa', x: 300, y: 515 },
+        { kind: 'water_cooler', x: 36, y: 155 },
+        { kind: 'trash_can', x: 118, y: 158 },
         { kind: 'potted_plant', x: 316, y: 215 },
         { kind: 'potted_plant', x: 644, y: 215 },
         { kind: 'potted_plant', x: 42, y: 40 },
@@ -203,6 +212,13 @@ function buildTqbFloors(): Record<number, FloorLayout> {
       ];
       const decorations: DecorationDef[] = [
         { kind: 'rug_red', x: 430, y: 315 },
+        { kind: 'wall_clock', x: 479, y: 214 },
+        { kind: 'ac_unit', x: 200, y: 404 },
+        { kind: 'ac_unit', x: 600, y: 404 },
+        { kind: 'hust_banner', x: 230, y: 120 },
+        { kind: 'water_cooler', x: 32, y: 210 },
+        { kind: 'trash_can', x: 924, y: 216 },
+        { kind: 'lounge_sofa', x: 185, y: 280 },
         { kind: 'potted_plant', x: 316, y: 215 },
         { kind: 'potted_plant', x: 644, y: 215 },
         { kind: 'potted_plant', x: 36, y: 430 },
@@ -304,6 +320,14 @@ function buildD3D5Floors(): Record<number, FloorLayout> {
         { id: 'south_d5', label: 'Cửa Nam D5 (Hướng Trần Đại Nghĩa)', x: 460, y: H - 44, w: 100, h: 32, entranceKey: 'south_d5', overworldSpawn: d5Exit },
       ];
       const decorations: DecorationDef[] = [
+        { kind: 'hust_banner', x: 240, y: 24 },
+        { kind: 'hust_banner', x: 680, y: 24 },
+        { kind: 'wall_clock', x: 498, y: 260 },
+        { kind: 'water_cooler', x: 190, y: 120 },
+        { kind: 'water_cooler', x: 190, y: 675 },
+        { kind: 'trash_can', x: 808, y: 125 },
+        { kind: 'lounge_sofa', x: 640, y: 95 },
+        { kind: 'lounge_sofa', x: 640, y: 675 },
         { kind: 'potted_plant', x: 170, y: 40 },
         { kind: 'potted_plant', x: 850, y: 40 },
         { kind: 'potted_plant', x: 170, y: 740 },
@@ -380,16 +404,23 @@ function buildD3D5Floors(): Record<number, FloorLayout> {
       const decorations: DecorationDef[] = [
         { kind: 'chalkboard', x: 280, y: 156 },
         { kind: 'chalkboard', x: 600, y: 156 },
+        { kind: 'ac_unit', x: 205, y: 142 },
+        { kind: 'ac_unit', x: 525, y: 142 },
+        { kind: 'wall_clock', x: 468, y: 144 },
         { kind: 'class_desk', x: 210, y: 210 },
         { kind: 'class_desk', x: 360, y: 210 },
         { kind: 'class_desk', x: 530, y: 210 },
         { kind: 'class_desk', x: 680, y: 210 },
         { kind: 'chalkboard', x: 280, y: 564 },
         { kind: 'chalkboard', x: 600, y: 564 },
+        { kind: 'ac_unit', x: 205, y: 550 },
+        { kind: 'ac_unit', x: 525, y: 550 },
         { kind: 'class_desk', x: 210, y: 620 },
         { kind: 'class_desk', x: 360, y: 620 },
         { kind: 'class_desk', x: 530, y: 620 },
         { kind: 'class_desk', x: 680, y: 620 },
+        { kind: 'water_cooler', x: 840, y: 145 },
+        { kind: 'trash_can', x: 880, y: 150 },
         { kind: 'potted_plant', x: 820, y: 150 },
         { kind: 'potted_plant', x: 820, y: 510 },
       ];
@@ -491,6 +522,13 @@ function buildC7Floors(): Record<number, FloorLayout> {
       ? [
           { kind: 'rug_red', x: 370, y: 222 },
           { kind: 'reception_desk', x: 358, y: 66 },
+          { kind: 'hust_banner', x: 185, y: 26 },
+          { kind: 'hust_banner', x: 590, y: 26 },
+          { kind: 'wall_clock', x: 418, y: 118 },
+          { kind: 'ac_unit', x: 298, y: 118 },
+          { kind: 'water_cooler', x: 750, y: 80 },
+          { kind: 'trash_can', x: 790, y: 85 },
+          { kind: 'lounge_sofa', x: 220, y: 315 },
           { kind: 'potted_plant', x: 264, y: 120 },
           { kind: 'potted_plant', x: 576, y: 120 },
           { kind: 'vending', x: 230, y: 420 },
@@ -498,6 +536,10 @@ function buildC7Floors(): Record<number, FloorLayout> {
       : [
           { kind: 'potted_plant', x: 264, y: 120 },
           { kind: 'potted_plant', x: 576, y: 120 },
+          { kind: 'wall_clock', x: 418, y: 118 },
+          { kind: 'ac_unit', x: 215, y: 290 },
+          { kind: 'ac_unit', x: 545, y: 290 },
+          { kind: 'water_cooler', x: 750, y: 80 },
           { kind: f >= 7 ? 'oscilloscope_bench' : 'class_desk', x: 235, y: 400 },
           { kind: f >= 7 ? 'pc_desk' : 'class_desk', x: 370, y: 400 },
           { kind: f >= 7 ? 'oscilloscope_bench' : 'class_desk', x: 550, y: 400 },
@@ -618,6 +660,11 @@ function buildB9Floors(): Record<number, FloorLayout> {
     const decorations: DecorationDef[] = isGround
       ? [
           { kind: 'rug_red', x: 390, y: 50 },
+          { kind: 'reception_desk', x: 540, y: 48 },
+          { kind: 'hust_banner', x: 225, y: 24 },
+          { kind: 'wall_clock', x: 355, y: 24 },
+          { kind: 'water_cooler', x: 148, y: 95 },
+          { kind: 'trash_can', x: 745, y: 95 },
           { kind: 'potted_plant', x: 180, y: 40 },
           { kind: 'potted_plant', x: 700, y: 40 },
           { kind: 'vending', x: 180, y: 360 },
@@ -631,6 +678,9 @@ function buildB9Floors(): Record<number, FloorLayout> {
             { kind: 'bunk_bed', x: 465, y: 270 },
             { kind: 'pc_desk', x: 635, y: 265 },
             { kind: 'locker', x: 695, y: 225 },
+            { kind: 'ac_unit', x: 545, y: 192 },
+            { kind: 'wall_clock', x: 295, y: 192 },
+            { kind: 'trash_can', x: 705, y: 420 },
             { kind: 'rug_red', x: 530, y: 375 },
             { kind: 'anime_poster', x: 625, y: 210 },
             { kind: 'anime_poster', x: 658, y: 210 },
@@ -641,6 +691,7 @@ function buildB9Floors(): Record<number, FloorLayout> {
             { kind: 'bunk_bed', x: 185, y: 240 },
             { kind: 'bunk_bed', x: 465, y: 240 },
             { kind: 'locker', x: 360, y: 230 },
+            { kind: 'ac_unit', x: 545, y: 192 },
             { kind: 'pc_desk', x: 630, y: 260 },
             { kind: 'potted_plant', x: 180, y: 40 },
           ];
@@ -771,6 +822,11 @@ function buildC1Floors(): Record<number, FloorLayout> {
         { kind: 'rug_red', x: 410, y: 360 },
         { kind: 'reception_desk', x: 620, y: 100 },
         { kind: 'trophy_case', x: 185, y: 65 },
+        { kind: 'hust_banner', x: 325, y: 24 },
+        { kind: 'wall_clock', x: 560, y: 24 },
+        { kind: 'ac_unit', x: 740, y: 24 },
+        { kind: 'water_cooler', x: 775, y: 110 },
+        { kind: 'lounge_sofa', x: 155, y: 380 },
         { kind: 'potted_plant', x: 375, y: 210 },
         { kind: 'potted_plant', x: 540, y: 210 },
         { kind: 'study_desk', x: 675, y: 245 },
@@ -787,9 +843,9 @@ function buildC1Floors(): Record<number, FloorLayout> {
           id: `c1_f${f}_office`,
           kind: 'info_board',
           label: f === 3 ? 'Phòng Công tác Sinh viên (CTSV)' : 'Văn phòng Tòa C1',
-          x: 670,
-          y: 245,
-          w: 76,
+          x: 190,
+          y: 295,
+          w: 60,
           h: 52,
           message:
             f === 3
@@ -827,11 +883,16 @@ function buildPhuKyFloors(): Record<number, FloorLayout> {
       windows: [{ x: 120, y: H - 20, w: 180, h: 20 }],
       doors: [],
       decorations: [
+        { kind: 'reception_desk', x: 120, y: 44 },
+        { kind: 'menu_board', x: 345, y: 24 },
+        { kind: 'ac_unit', x: 560, y: 24 },
+        { kind: 'wall_clock', x: 480, y: 24 },
         { kind: 'billiard_table', x: 180, y: 160 },
         { kind: 'billiard_table', x: 360, y: 160 },
         { kind: 'billiard_table', x: 180, y: 310 },
         { kind: 'billiard_table', x: 360, y: 310 },
         { kind: 'vending', x: 40, y: 220 },
+        { kind: 'trash_can', x: 48, y: 280 },
         { kind: 'potted_plant', x: 540, y: 40 },
       ],
       npcs: buildNpcsForArchetype('phu_ky', 'Billiards Phú Kỳ', 'phu_ky', 1, 2),
@@ -1078,6 +1139,10 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
         if (isGround) {
           decorations.push(
             { kind: 'cafe_counter', x: 220, y: 58 },
+            { kind: 'menu_board', x: 246, y: 24 },
+            { kind: 'wall_clock', x: 390, y: 24 },
+            { kind: 'ac_unit', x: 490, y: 24 },
+            { kind: 'trash_can', x: 468, y: 446 },
             { kind: 'rug_red', x: 310, y: 360 },
             { kind: 'cafe_table', x: 90, y: 185 },
             { kind: 'cafe_table', x: 90, y: 310 },
@@ -1090,6 +1155,8 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
         } else {
           decorations.push(
             { kind: 'bookshelf', x: 60, y: 50 },
+            { kind: 'ac_unit', x: 310, y: 24 },
+            { kind: 'wall_clock', x: 420, y: 24 },
             { kind: 'cafe_table', x: 110, y: 180 },
             { kind: 'cafe_table', x: 260, y: 180 },
             { kind: 'cafe_table', x: 450, y: 180 },
@@ -1103,6 +1170,9 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
         rooms = [{ id: `${id}_f${f}_sweet`, label: `${b.name} — Khu Phục vụ Tầng ${f}`, kind: rk, x: 20, y: 20, w: W - 40, h: H - 40 }];
         decorations.push(
           { kind: bp === 'mixue' ? 'mixue_counter' : 'bakery_case', x: 220, y: 58 },
+          { kind: 'menu_board', x: 246, y: 24 },
+          { kind: 'ac_unit', x: 480, y: 24 },
+          { kind: 'trash_can', x: 468, y: 446 },
           ...(bp === 'bakery' ? [{ kind: 'bakery_case' as const, x: 380, y: 58 }] : [{ kind: 'vending' as const, x: 520, y: 58 }]),
           { kind: 'cafe_table', x: 95, y: 210 },
           { kind: 'cafe_table', x: 95, y: 330 },
@@ -1115,6 +1185,9 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
         decorations.push(
           { kind: 'canteen_counter', x: 190, y: 58 },
           { kind: 'canteen_counter', x: 380, y: 58 },
+          { kind: 'menu_board', x: 230, y: 24 },
+          { kind: 'menu_board', x: 410, y: 24 },
+          { kind: 'trash_can', x: 468, y: 446 },
           { kind: 'vending', x: 46, y: 200 },
           { kind: 'canteen_table', x: 120, y: 190 },
           { kind: 'canteen_table', x: 120, y: 300 },
@@ -1126,6 +1199,9 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
         rooms = [{ id: `${id}_f${f}_eatery`, label: `${b.name} — Quán Ăn Phố Bách Khoa`, kind: rk, x: 20, y: 20, w: W - 40, h: H - 40 }];
         decorations.push(
           { kind: 'canteen_counter', x: 200, y: 58 },
+          { kind: 'menu_board', x: 230, y: 24 },
+          { kind: 'wall_clock', x: 420, y: 24 },
+          { kind: 'trash_can', x: 468, y: 446 },
           { kind: 'vending', x: 520, y: 58 },
           { kind: 'dining_table_vn', x: 105, y: 195 },
           { kind: 'dining_table_vn', x: 245, y: 195 },
@@ -1480,6 +1556,23 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
       }
     }
 
+    // Keep lobby rich on Ground Floor of every multi-room campus building
+    if (!isCompactShop && bp !== 'auditorium' && bp !== 'pool_swim' && bp !== 'sport') {
+      decorations.push(
+        { kind: 'wall_clock', x: 190, y: 24 },
+        { kind: 'hust_banner', x: 392, y: 24 },
+        { kind: 'ac_unit', x: 580, y: 24 },
+        { kind: 'water_cooler', x: 750, y: 60 },
+        { kind: 'trash_can', x: 790, y: 65 }
+      );
+      if (isGround && bp !== 'alumni_lounge' && bp !== 'huce_arch' && bp !== 'medical') {
+        decorations.push(
+          { kind: 'reception_desk', x: 220, y: 56 },
+          { kind: 'lounge_sofa', x: 540, y: 56 }
+        );
+      }
+    }
+
     if (!isCompactShop) {
       const infoPos =
         bp === 'auditorium' || bp === 'sport' || bp === 'pool_swim'
@@ -1491,8 +1584,8 @@ function buildGenericInterior(b: BuildingFeature): InteriorBuildingDef {
         label: `Bảng thông tin ${b.name}`,
         x: infoPos.x,
         y: infoPos.y,
-        w: 96,
-        h: 42,
+        w: 60,
+        h: 50,
         message: `${b.name} (${maxFloor} tầng) — Công trình thực tế ĐH Bách khoa Hà Nội & khu vực lân cận.`,
       });
       if (bp === 'soict' || bp === 'mech_workshop' || bp === 'elec_lab' || bp === 'huce_arch') {

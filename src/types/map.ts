@@ -70,7 +70,20 @@ export interface TreeProp {
 export interface OutdoorProp {
   x: number;
   y: number;
-  kind: 'bench' | 'lamp' | 'bike_row' | 'tea_stall' | 'flowers' | 'bus_stop' | 'flagpole' | 'fountain' | 'trash_bin';
+  kind:
+    | 'bench'
+    | 'lamp'
+    | 'bike_row'
+    | 'tea_stall'
+    | 'flowers'
+    | 'bus_stop'
+    | 'flagpole'
+    | 'fountain'
+    | 'trash_bin'
+    | 'guard_booth'
+    | 'atm_kiosk'
+    | 'sign_parking'
+    | 'food_cart';
 }
 
 export interface GroundSurface {
@@ -268,7 +281,15 @@ export type DecorationKind =
   | 'lounge_sofa'
   | 'trophy_case'
   | 'reception_desk'
-  | 'dining_table_vn';
+  | 'dining_table_vn'
+  | 'ac_unit'
+  | 'wall_clock'
+  | 'hust_banner'
+  | 'menu_board'
+  | 'info_stand'
+  | 'qr_gate'
+  | 'water_cooler'
+  | 'trash_can';
 
 export interface DecorationDef {
   kind: DecorationKind;

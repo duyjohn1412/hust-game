@@ -594,6 +594,87 @@ function buildFoliageAndOutdoorProps(scene: Phaser.Scene): void {
     px(ctx, 3, 4, 12, 4, '#22c55e');
     register(scene, 'prop_trash_bin', c);
   }
+
+  // HUST Gate Guard Booth — Chốt bảo vệ cổng trường (44x56)
+  {
+    const [c, ctx] = makeCanvas(44, 56);
+    px(ctx, 4, 48, 36, 6, 'rgba(18,20,24,0.3)');
+    px(ctx, 6, 12, 32, 38, '#2b1e19');
+    px(ctx, 8, 14, 28, 34, '#f8fafc');
+    // Roof overhang & HUST crimson stripe
+    px(ctx, 3, 5, 38, 10, '#7f1d1d');
+    px(ctx, 4, 6, 36, 7, '#b91c1c');
+    px(ctx, 6, 14, 32, 3, '#facc15');
+    // Glass booth window + guard desk inside
+    px(ctx, 11, 19, 22, 13, '#0f172a');
+    px(ctx, 12, 20, 20, 11, '#7dd3fc');
+    px(ctx, 14, 21, 6, 3, '#e0f2fe');
+    px(ctx, 19, 24, 6, 7, '#1d4ed8');
+    // Bottom crimson waist wall
+    px(ctx, 8, 34, 28, 14, '#991b1b');
+    px(ctx, 10, 36, 24, 4, '#b91c1c');
+    register(scene, 'prop_guard_booth', c);
+  }
+
+  // Bank ATM Kiosk Cluster — Cây ATM BIDV/VietinBank/Agribank (44x50)
+  {
+    const [c, ctx] = makeCanvas(44, 50);
+    px(ctx, 3, 42, 38, 6, 'rgba(16,18,24,0.28)');
+    px(ctx, 4, 4, 36, 40, '#1e293b');
+    // Top colorful bank header canopy
+    px(ctx, 5, 5, 11, 7, '#0284c7');
+    px(ctx, 17, 5, 11, 7, '#b91c1c');
+    px(ctx, 29, 5, 10, 7, '#15803d');
+    // Silver ATM machines & glowing screens
+    for (const ax of [7, 23]) {
+      px(ctx, ax, 14, 14, 28, '#cbd5e1');
+      px(ctx, ax + 2, 16, 10, 8, '#0f172a');
+      px(ctx, ax + 3, 17, 8, 6, '#38bdf8');
+      px(ctx, ax + 2, 26, 10, 4, '#475569');
+      px(ctx, ax + 3, 32, 8, 3, '#1e293b');
+    }
+    register(scene, 'prop_atm_kiosk', c);
+  }
+
+  // HUST Motorbike Parking Sign — Biển P Gửi xe máy (26x54)
+  {
+    const [c, ctx] = makeCanvas(26, 54);
+    px(ctx, 6, 46, 14, 5, 'rgba(0,0,0,0.26)');
+    px(ctx, 11, 20, 4, 28, '#334155');
+    px(ctx, 12, 20, 2, 28, '#94a3b8');
+    px(ctx, 3, 3, 20, 20, '#0f172a');
+    px(ctx, 4, 4, 18, 18, '#1d4ed8');
+    px(ctx, 5, 5, 16, 16, '#2563eb');
+    // Crisp white "P"
+    px(ctx, 9, 7, 3, 12, '#ffffff');
+    px(ctx, 12, 7, 5, 3, '#ffffff');
+    px(ctx, 15, 9, 3, 4, '#ffffff');
+    px(ctx, 12, 12, 4, 2, '#ffffff');
+    register(scene, 'prop_sign_parking', c);
+  }
+
+  // Hanoi Street Food Cart — Xe đẩy Bánh mì / Trà chanh (52x44)
+  {
+    const [c, ctx] = makeCanvas(52, 44);
+    px(ctx, 4, 36, 44, 6, 'rgba(0,0,0,0.26)');
+    // Umbrella / striped awning
+    px(ctx, 6, 3, 40, 8, '#b91c1c');
+    px(ctx, 10, 4, 7, 6, '#f8fafc');
+    px(ctx, 22, 4, 7, 6, '#f8fafc');
+    px(ctx, 34, 4, 7, 6, '#f8fafc');
+    // Glass display case & wooden cart body
+    px(ctx, 10, 11, 4, 10, '#64748b');
+    px(ctx, 38, 11, 4, 10, '#64748b');
+    px(ctx, 8, 14, 36, 10, '#e0f2fe');
+    px(ctx, 12, 18, 9, 4, '#d97706');
+    px(ctx, 25, 17, 10, 5, '#fbbf24');
+    px(ctx, 6, 23, 40, 12, '#334155');
+    px(ctx, 8, 25, 36, 8, '#facc15');
+    // Wheels
+    px(ctx, 10, 34, 6, 6, '#0f172a');
+    px(ctx, 36, 34, 6, 6, '#0f172a');
+    register(scene, 'prop_food_cart', c);
+  }
 }
 
 // =============================================================================
@@ -1451,6 +1532,205 @@ function buildInteriorFurniture(scene: Phaser.Scene): void {
     px(ctx, 43, 15, 7, 7, '#facc15');
     register(scene, 'furn_dining_table_vn', c);
   }
+
+  // 25. Wall-Mounted Split Air Conditioner (60x22)
+  {
+    const [c, ctx] = makeCanvas(60, 22);
+    px(ctx, 2, 18, 56, 4, 'rgba(0,0,0,0.18)');
+    px(ctx, 2, 2, 56, 16, '#64748b');
+    px(ctx, 3, 3, 54, 13, '#f8fafc');
+    px(ctx, 4, 4, 52, 4, '#ffffff');
+    px(ctx, 6, 12, 48, 3, '#cbd5e1');
+    px(ctx, 48, 9, 4, 2, '#22c55e');
+    register(scene, 'furn_ac_unit', c);
+  }
+
+  // 26. Classroom & Hall Round Wall Clock (22x22)
+  {
+    const [c, ctx] = makeCanvas(22, 22);
+    px(ctx, 3, 19, 16, 3, 'rgba(0,0,0,0.2)');
+    px(ctx, 3, 2, 16, 16, '#2b1e19');
+    px(ctx, 5, 4, 12, 12, '#f8fafc');
+    px(ctx, 10, 5, 2, 6, '#0f172a');
+    px(ctx, 11, 10, 4, 2, '#b91c1c');
+    register(scene, 'furn_wall_clock', c);
+  }
+
+  // 27. HUST Crimson Wall Banner / Schedule Board (96x26)
+  {
+    const [c, ctx] = makeCanvas(96, 26);
+    px(ctx, 3, 22, 90, 4, 'rgba(0,0,0,0.2)');
+    px(ctx, 2, 2, 92, 20, '#451a03');
+    px(ctx, 4, 4, 88, 16, '#991b1b');
+    px(ctx, 6, 6, 84, 12, '#b91c1c');
+    px(ctx, 14, 10, 68, 3, '#fef08a');
+    px(ctx, 24, 14, 48, 2, '#fde047');
+    register(scene, 'furn_hust_banner', c);
+  }
+
+  // 28. Cafe / Eatery Hanging Menu Board (88x28)
+  {
+    const [c, ctx] = makeCanvas(88, 28);
+    px(ctx, 3, 24, 82, 4, 'rgba(0,0,0,0.2)');
+    px(ctx, 2, 2, 84, 22, '#5a321a');
+    px(ctx, 5, 5, 78, 16, '#0f172a');
+    px(ctx, 9, 8, 28, 2, '#facc15');
+    px(ctx, 9, 12, 44, 2, '#f8fafc');
+    px(ctx, 9, 16, 36, 2, '#bae6fd');
+    px(ctx, 60, 8, 18, 10, '#4ade80');
+    register(scene, 'furn_menu_board', c);
+  }
+
+  // 29. Glass-Framed Interior Floor Information Stand (52x52)
+  {
+    const [c, ctx] = makeCanvas(52, 52);
+    px(ctx, 6, 44, 40, 6, 'rgba(0,0,0,0.24)');
+    // Legs
+    px(ctx, 10, 34, 4, 12, '#2b1e19');
+    px(ctx, 38, 34, 4, 12, '#2b1e19');
+    // Board frame & bright map layout
+    px(ctx, 6, 4, 40, 32, '#2b1e19');
+    px(ctx, 8, 6, 36, 28, '#e2e8f0');
+    px(ctx, 10, 8, 32, 6, '#991b1b');
+    px(ctx, 16, 10, 20, 2, '#fef08a');
+    px(ctx, 11, 16, 14, 14, '#93c5fd');
+    px(ctx, 27, 16, 14, 6, '#cbd5e1');
+    px(ctx, 27, 24, 14, 6, '#fbbf24');
+    register(scene, 'furn_info_stand', c);
+  }
+
+  // 30. Thư viện TQB Stainless QR eHUST Turnstile Gate (110x30)
+  {
+    const [c, ctx] = makeCanvas(110, 30);
+    px(ctx, 4, 23, 102, 5, 'rgba(0,0,0,0.24)');
+    for (const gx of [4, 50, 94]) {
+      px(ctx, gx, 4, 12, 20, '#334155');
+      px(ctx, gx + 2, 6, 8, 14, '#e2e8f0');
+      px(ctx, gx + 4, 7, 4, 4, '#22c55e');
+    }
+    // Red barrier arms
+    px(ctx, 16, 11, 34, 4, '#ef4444');
+    px(ctx, 62, 11, 32, 4, '#ef4444');
+    register(scene, 'furn_qr_gate', c);
+  }
+
+  // 31. Office / Hall Water Cooler Dispenser (28x48)
+  {
+    const [c, ctx] = makeCanvas(28, 48);
+    px(ctx, 5, 41, 18, 5, 'rgba(0,0,0,0.22)');
+    // Blue 20L jug on top
+    px(ctx, 7, 3, 14, 16, '#0284c7');
+    px(ctx, 8, 4, 12, 14, '#38bdf8');
+    px(ctx, 10, 6, 4, 8, '#bae6fd');
+    // White body & red/blue taps
+    px(ctx, 5, 18, 18, 24, '#64748b');
+    px(ctx, 6, 19, 16, 22, '#f8fafc');
+    px(ctx, 9, 24, 3, 3, '#ef4444');
+    px(ctx, 16, 24, 3, 3, '#2563eb');
+    px(ctx, 8, 29, 12, 3, '#cbd5e1');
+    register(scene, 'furn_water_cooler', c);
+  }
+
+  // 32. Tidy Indoor Trash Bin (22x26)
+  {
+    const [c, ctx] = makeCanvas(22, 26);
+    px(ctx, 4, 21, 14, 4, 'rgba(0,0,0,0.2)');
+    px(ctx, 5, 6, 12, 16, '#334155');
+    px(ctx, 6, 7, 10, 14, '#475569');
+    px(ctx, 4, 4, 14, 3, '#94a3b8');
+    register(scene, 'furn_trash_can', c);
+  }
+}
+
+// =============================================================================
+// 6. AUTHENTIC HANOI TRAFFIC VEHICLES (MOTORBIKES & TRANSERCO BUSES)
+// =============================================================================
+function buildTrafficVehicles(scene: Phaser.Scene): void {
+  const motoColors = [
+    ['#b91c1c', '#ef4444'], // Wave đỏ
+    ['#e2e8f0', '#f8fafc'], // Vision trắng/kem
+    ['#1d4ed8', '#3b82f6'], // Exciter xanh
+  ];
+  const helmets = ['#facc15', '#f8fafc', '#0f172a'];
+
+  motoColors.forEach(([bodyDark, bodyLight], idx) => {
+    const helm = helmets[idx % helmets.length];
+    // East / West (40x26)
+    for (const dir of ['e', 'w'] as const) {
+      const [c, ctx] = makeCanvas(40, 26);
+      if (dir === 'w') {
+        ctx.translate(40, 0);
+        ctx.scale(-1, 1);
+      }
+      px(ctx, 4, 19, 32, 5, 'rgba(0,0,0,0.28)');
+      px(ctx, 6, 14, 8, 7, '#0f172a');
+      px(ctx, 26, 14, 8, 7, '#0f172a');
+      px(ctx, 7, 10, 24, 7, bodyDark);
+      px(ctx, 12, 11, 14, 4, bodyLight);
+      px(ctx, 27, 7, 5, 8, bodyLight);
+      px(ctx, 31, 9, 3, 4, '#fef08a'); // Headlight
+      // Rider with helmet
+      px(ctx, 14, 5, 9, 9, '#1e293b');
+      px(ctx, 16, 1, 7, 6, helm);
+      register(scene, `veh_moto_${idx}_${dir}`, c);
+    }
+    // North / South (22x38)
+    for (const dir of ['n', 's'] as const) {
+      const [c, ctx] = makeCanvas(22, 38);
+      px(ctx, 4, 29, 14, 6, 'rgba(0,0,0,0.28)');
+      px(ctx, 8, 6, 6, 26, bodyDark);
+      px(ctx, 9, 8, 4, 22, bodyLight);
+      if (dir === 's') {
+        px(ctx, 8, 30, 6, 3, '#fef08a');
+        px(ctx, 6, 12, 10, 9, '#1e293b');
+        px(ctx, 7, 8, 8, 7, helm);
+      } else {
+        px(ctx, 8, 5, 6, 3, '#ef4444');
+        px(ctx, 6, 14, 10, 9, '#1e293b');
+        px(ctx, 7, 9, 8, 7, helm);
+      }
+      register(scene, `veh_moto_${idx}_${dir}`, c);
+    }
+  });
+
+  // Hanoi Transerco Bus (Yellow-Red-Cream)
+  for (const dir of ['e', 'w'] as const) {
+    const [c, ctx] = makeCanvas(96, 36);
+    if (dir === 'w') {
+      ctx.translate(96, 0);
+      ctx.scale(-1, 1);
+    }
+    px(ctx, 4, 28, 88, 6, 'rgba(0,0,0,0.32)');
+    px(ctx, 4, 4, 88, 25, '#0f172a');
+    px(ctx, 6, 6, 84, 13, '#facc15');
+    px(ctx, 6, 19, 84, 8, '#b91c1c');
+    // Windows & windshield
+    for (let wx = 10; wx <= 64; wx += 14) {
+      px(ctx, wx, 8, 11, 9, '#bae6fd');
+    }
+    px(ctx, 78, 7, 10, 12, '#7dd3fc');
+    px(ctx, 87, 21, 3, 4, '#fef08a');
+    px(ctx, 14, 25, 10, 7, '#0f172a');
+    px(ctx, 68, 25, 10, 7, '#0f172a');
+    register(scene, `veh_bus_${dir}`, c);
+  }
+  for (const dir of ['n', 's'] as const) {
+    const [c, ctx] = makeCanvas(34, 84);
+    px(ctx, 3, 74, 28, 7, 'rgba(0,0,0,0.32)');
+    px(ctx, 4, 4, 26, 72, '#0f172a');
+    px(ctx, 6, 6, 22, 68, '#facc15');
+    px(ctx, 6, 56, 22, 16, '#b91c1c');
+    if (dir === 's') {
+      px(ctx, 8, 52, 18, 12, '#bae6fd');
+      px(ctx, 7, 68, 4, 4, '#fef08a');
+      px(ctx, 23, 68, 4, 4, '#fef08a');
+    } else {
+      px(ctx, 8, 10, 18, 10, '#bae6fd');
+      px(ctx, 7, 6, 4, 4, '#ef4444');
+      px(ctx, 23, 6, 4, 4, '#ef4444');
+    }
+    register(scene, `veh_bus_${dir}`, c);
+  }
 }
 
 export function buildPixelArtAtlas(scene: Phaser.Scene): void {
@@ -1459,4 +1739,5 @@ export function buildPixelArtAtlas(scene: Phaser.Scene): void {
   buildProtagonistSprites(scene);
   buildNpcSprites(scene);
   buildInteriorFurniture(scene);
+  buildTrafficVehicles(scene);
 }

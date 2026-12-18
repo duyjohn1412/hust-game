@@ -46,6 +46,18 @@ interface NpcWalker {
   sprite?: Phaser.GameObjects.Image;
 }
 
+interface TrafficVehicle {
+  x: number;
+  y: number;
+  dir: 'e' | 'w' | 'n' | 's';
+  speed: number;
+  kind: 'bus' | 'moto';
+  variant: number;
+  minBound: number;
+  maxBound: number;
+  sprite?: Phaser.GameObjects.Image;
+}
+
 export interface HudCallbacks {
   onStateChange: (snapshot: GameSnapshot) => void;
   onPromptChange: (prompt: string | null) => void;
@@ -122,6 +134,8 @@ export class HustWorldScene extends Phaser.Scene {
   private holdRingGfx!: Phaser.GameObjects.Graphics;
   private nightOverlay!: Phaser.GameObjects.Rectangle;
   private lampGlowGfx!: Phaser.GameObjects.Graphics;
+  private waterShimmerGfx!: Phaser.GameObjects.Graphics;
+  private waterAnimTimer = 0;
   private gpsGraphic!: Phaser.GameObjects.Graphics;
   private guardFlashlight!: Phaser.GameObjects.Graphics;
   private interiorDynamicGfx!: Phaser.GameObjects.Graphics;
@@ -165,6 +179,7 @@ export class HustWorldScene extends Phaser.Scene {
   private currentInteraction: ActiveInteraction | null = null;
   private ridingCabinId: string | null = null;
   private npcs: NpcWalker[] = [];
+  private trafficVehicles: TrafficVehicle[] = [];
   private outdoorStoryNpcs: NpcDef[] = [];
   private hudSyncTimer = 0;
   private minimapTimer = 0;
@@ -272,6 +287,10 @@ export class HustWorldScene extends Phaser.Scene {
     this.interiorContainer.setVisible(false);
 
     this.drawOverworldStatic();
+    this.initTrafficVehicles();
+
+    this.waterShimmerGfx = this.add.graphics().setDepth(9);
+    this.overworldContainer.add(this.waterShimmerGfx);
 
     this.gpsGraphic = this.add.graphics().setDepth(45);
     this.overworldContainer.add(this.gpsGraphic);
@@ -403,6 +422,16 @@ export class HustWorldScene extends Phaser.Scene {
       { x: 3020, y: 3355, axis: 'x', range: 210, speed: 32, variant: 1 },
       { x: 1860, y: 3355, axis: 'x', range: 210, speed: 34, variant: 2 },
       { x: 515, y: 1690, axis: 'y', range: 210, speed: 30, variant: 0 },
+      // Extra Hanoi campus & street life pedestrians
+      { x: 1455, y: 420, axis: 'x', range: 160, speed: 29, variant: 1 },
+      { x: 1925, y: 1940, axis: 'x', range: 140, speed: 28, variant: 0 },
+      { x: 1680, y: 2220, axis: 'y', range: 150, speed: 31, variant: 2 },
+      { x: 2760, y: 2120, axis: 'y', range: 180, speed: 33, variant: 0 },
+      { x: 3120, y: 1755, axis: 'x', range: 160, speed: 32, variant: 1 },
+      { x: 3220, y: 2345, axis: 'x', range: 170, speed: 30, variant: 2 },
+      { x: 3120, y: 1120, axis: 'x', range: 140, speed: 28, variant: 0 },
+      { x: 2450, y: 3355, axis: 'x', range: 185, speed: 34, variant: 1 },
+      { x: 1180, y: 3355, axis: 'x', range: 190, speed: 31, variant: 2 },
     ];
 
     for (const r of strollRoutes) {
@@ -619,6 +648,41 @@ export class HustWorldScene extends Phaser.Scene {
           groundGfx.fillRect(cw.x + 2, sy, cw.w - 4, 9);
         }
       }
+    }
+
+    // White intersection stop-bars, painted motorbike parking stalls & roadside drains
+    groundGfx.fillStyle(0xf8fafc, 0.65);
+    const stopBars: Array<[number, number, number, number]> = [
+      [594, 300, 62, 4], [770, 152, 4, 62],
+      [2780, 1638, 48, 4], [2780, 1742, 48, 4], [2902, 1636, 4, 50],
+      [2780, 3172, 48, 4], [2902, 3228, 4, 50],
+    ];
+    for (const [bx, by, bw, bh] of stopBars) {
+      groundGfx.fillRect(bx, by, bw, bh);
+    }
+
+    // Motorbike parking bay painted lines inside C7, D3-D5, D7-D9, C5, C9, B1
+    const parkingBays: Array<[number, number, number, number]> = [
+      [2225, 2018, 295, 90], [2582, 1218, 140, 318], [1772, 2310, 305, 62],
+      [1762, 1375, 265, 46], [882, 1158, 245, 105], [3310, 1812, 325, 76],
+    ];
+    groundGfx.lineStyle(2, 0xf8fafc, 0.42);
+    for (const [px0, py0, pw, ph] of parkingBays) {
+      groundGfx.strokeRect(px0, py0, pw, ph);
+      for (let sx = px0 + 28; sx < px0 + pw - 16; sx += 28) {
+        groundGfx.lineBetween(sx, py0 + 6, sx, py0 + Math.min(26, ph * 0.35));
+      }
+    }
+
+    // Roadside storm drain grates along major streets
+    groundGfx.fillStyle(0x1f2937, 0.72);
+    for (let x = 220; x < this.mapData.meta.width - 200; x += 260) {
+      groundGfx.fillRect(x, 280, 16, 6);
+      groundGfx.fillRect(x + 90, 3328, 16, 6);
+    }
+    for (let y = 420; y < this.mapData.meta.height - 220; y += 280) {
+      groundGfx.fillRect(722, y, 6, 16);
+      groundGfx.fillRect(2874, y, 6, 16);
     }
 
     this.overworldContainer.add(groundGfx);
@@ -1051,37 +1115,107 @@ export class HustWorldScene extends Phaser.Scene {
     }
     this.interiorContainer.add(stairGfx);
 
+    // Themed interior architectural wall colors
+    const mainRoomKind = layout.rooms.find((r) => r.kind !== 'corridor')?.kind ?? layout.rooms[0]?.kind ?? 'hall';
+    let wallTopCol = 0x52392e;
+    let wallFaceCol = 0xe5d3b3;
+    let wallTrimCol = 0x6b4226;
+    if (bDef.id === 'phu_ky' || mainRoomKind === 'cafe' || mainRoomKind === 'billiard') {
+      wallTopCol = 0x3b2319;
+      wallFaceCol = 0x9c6544;
+      wallTrimCol = 0x4a2a18;
+    } else if (bDef.id === 'c7' || mainRoomKind === 'medical' || mainRoomKind === 'lab') {
+      wallTopCol = 0x334155;
+      wallFaceCol = 0xeef2f6;
+      wallTrimCol = 0x64748b;
+    } else if (bDef.id === 'b9' || mainRoomKind === 'dorm_room') {
+      wallTopCol = 0x2f4f44;
+      wallFaceCol = 0xdbeae0;
+      wallTrimCol = 0x4f7668;
+    }
+
+    const wallAoGfx = this.add.graphics().setDepth(14);
     const wallGfx = this.add.graphics();
     for (const wall of layout.walls) {
       const isHoriz = wall.w >= wall.h;
       const faceH = isHoriz ? WALL_FACE_H : 12;
-      wallGfx.fillStyle(0x2b1e19, 1);
+      // Soft ground Ambient Occlusion shadow cast by wall
+      if (isHoriz) {
+        wallAoGfx.fillStyle(0x0f172a, 0.16);
+        wallAoGfx.fillRect(wall.x, wall.y + wall.h + faceH - 22, wall.w, 8);
+        wallAoGfx.fillStyle(0x0f172a, 0.07);
+        wallAoGfx.fillRect(wall.x, wall.y + wall.h + faceH - 14, wall.w, 8);
+      } else {
+        wallAoGfx.fillStyle(0x0f172a, 0.14);
+        wallAoGfx.fillRect(wall.x + wall.w, wall.y, 10, wall.h);
+      }
+
+      wallGfx.fillStyle(0x1f1612, 1);
       wallGfx.fillRect(wall.x, wall.y - 12, wall.w, wall.h);
-      wallGfx.fillStyle(0x52392e, 1);
+      wallGfx.fillStyle(wallTopCol, 1);
       wallGfx.fillRect(wall.x + 2, wall.y - 10, Math.max(0, wall.w - 4), Math.max(0, wall.h - 4));
 
       if (isHoriz) {
-        wallGfx.fillStyle(0xe5d3b3, 1);
+        wallGfx.fillStyle(wallFaceCol, 1);
         wallGfx.fillRect(wall.x, wall.y + wall.h - 12, wall.w, faceH - 12);
-        wallGfx.fillStyle(0x6b4226, 1);
+        wallGfx.fillStyle(wallTrimCol, 1);
         wallGfx.fillRect(wall.x, wall.y + wall.h + faceH - 30, wall.w, 6);
-        wallGfx.fillStyle(0x000000, 0.2);
+        wallGfx.fillStyle(0x000000, 0.18);
         wallGfx.fillRect(wall.x, wall.y + wall.h + faceH - 24, wall.w, 4);
       }
     }
     wallGfx.setDepth(35);
-    this.interiorContainer.add(wallGfx);
+    this.interiorContainer.add([wallAoGfx, wallGfx]);
 
+    const curHour = (this.gameMinutes / 60) % 24;
+    const isDaylight = curHour >= 6 && curHour < 18;
     const winGfx = this.add.graphics().setDepth(42);
+    const sunBeamGfx = this.add.graphics().setDepth(16);
     for (const win of layout.windows) {
       winGfx.fillStyle(0x4a2b13, 1);
       winGfx.fillRect(win.x, win.y - 6, win.w, win.h + 18);
-      winGfx.fillStyle(0x38bdf8, 0.65);
+      winGfx.fillStyle(isDaylight ? 0x38bdf8 : 0x1e3a8a, 0.68);
       winGfx.fillRect(win.x + 4, win.y - 2, win.w - 8, win.h + 10);
       winGfx.lineStyle(2, 0xe0f2fe, 0.9);
       winGfx.strokeRect(win.x + 4, win.y - 2, win.w - 8, win.h + 10);
+
+      // Slanted sunlight / moonlight beam onto the floor
+      sunBeamGfx.fillStyle(isDaylight ? 0xfffbeb : 0x93c5fd, isDaylight ? 0.11 : 0.07);
+      if (win.w >= win.h) {
+        const beamDir = win.y < h / 2 ? 1 : -1;
+        sunBeamGfx.fillTriangle(
+          win.x + 6,
+          win.y + win.h,
+          win.x + win.w - 6,
+          win.y + win.h,
+          win.x + win.w + 34,
+          win.y + win.h + beamDir * 115
+        );
+        sunBeamGfx.fillTriangle(
+          win.x + 6,
+          win.y + win.h,
+          win.x + win.w + 34,
+          win.y + win.h + beamDir * 115,
+          win.x + 36,
+          win.y + win.h + beamDir * 115
+        );
+      } else {
+        const beamDir = win.x < w / 2 ? 1 : -1;
+        sunBeamGfx.fillRect(win.x + (beamDir > 0 ? win.w : -90), win.y + 8, 90, win.h - 16);
+      }
     }
-    this.interiorContainer.add(winGfx);
+    this.interiorContainer.add([sunBeamGfx, winGfx]);
+
+    // Soft warm overhead ceiling light pools over social & study rooms
+    const roomLightGfx = this.add.graphics().setDepth(15);
+    for (const r of layout.rooms) {
+      if (r.kind === 'utility' || r.kind === 'pool_swim') continue;
+      const lCol = r.kind === 'cafe' || r.kind === 'billiard' ? 0xfde68a : r.kind === 'medical' ? 0xe0f2fe : 0xfef9c3;
+      const lAlpha = r.kind === 'billiard' ? 0.11 : 0.08;
+      roomLightGfx.fillStyle(lCol, lAlpha);
+      roomLightGfx.fillCircle(r.x + r.w / 2, r.y + r.h / 2, Math.min(r.w, r.h) * 0.42);
+    }
+    this.interiorContainer.add(roomLightGfx);
 
     const furnTexMap: Record<DecorationKind, string> = {
       bookshelf: 'furn_bookshelf',
@@ -1120,25 +1254,69 @@ export class HustWorldScene extends Phaser.Scene {
       trophy_case: 'furn_trophy_case',
       reception_desk: 'furn_reception_desk',
       dining_table_vn: 'furn_dining_table_vn',
+      ac_unit: 'furn_ac_unit',
+      wall_clock: 'furn_wall_clock',
+      hust_banner: 'furn_hust_banner',
+      menu_board: 'furn_menu_board',
+      info_stand: 'furn_info_stand',
+      qr_gate: 'furn_qr_gate',
+      water_cooler: 'furn_water_cooler',
+      trash_can: 'furn_trash_can',
     };
 
+    const wallMountedKinds = new Set<DecorationKind>([
+      'chalkboard',
+      'anime_poster',
+      'ac_unit',
+      'wall_clock',
+      'hust_banner',
+      'menu_board',
+    ]);
     for (const dec of layout.decorations) {
       const key = furnTexMap[dec.kind];
       if (!key || !this.textures.exists(key)) continue;
       const spr = this.add.image(dec.x, dec.y, key).setOrigin(0, 0);
       if (dec.kind === 'rug_red') spr.setDepth(12);
-      else if (dec.kind === 'chalkboard' || dec.kind === 'anime_poster') spr.setDepth(46);
+      else if (wallMountedKinds.has(dec.kind)) spr.setDepth(46);
+      else if (dec.kind === 'qr_gate') spr.setDepth(44);
       else spr.setDepth(dec.y + spr.height * 0.78);
       this.interiorContainer.add(spr);
     }
 
+    // Replace debug boxes with bespoke pixel-art stands/gates & sleek interactive sparkles
     const propGfx = this.add.graphics().setDepth(48);
     for (const p of layout.props) {
-      if (p.kind === 'guard_qr' || p.kind === 'info_board' || p.kind === 'npc' || p.kind === 'balcony') {
-        propGfx.fillStyle(p.kind === 'guard_qr' ? 0xaa1d2b : p.kind === 'npc' ? 0xb91c1c : 0x1d4ed8, 0.92);
+      if (p.kind === 'info_board' && this.textures.exists('furn_info_stand')) {
+        const stand = this.add
+          .image(p.x + p.w / 2, p.y + p.h / 2, 'furn_info_stand')
+          .setOrigin(0.5, 0.5)
+          .setDepth(p.y + p.h * 0.78);
+        this.interiorContainer.add(stand);
+      } else if (p.kind === 'guard_qr' && this.textures.exists('furn_qr_gate')) {
+        const gate = this.add
+          .image(p.x + p.w / 2, p.y + p.h / 2, 'furn_qr_gate')
+          .setOrigin(0.5, 0.5)
+          .setDepth(p.y + p.h * 0.7);
+        this.interiorContainer.add(gate);
+      } else if (p.kind === 'balcony') {
+        propGfx.lineStyle(3, 0x334155, 0.95);
+        propGfx.strokeRect(p.x, p.y + 4, p.w, 12);
+        for (let bx = p.x + 8; bx < p.x + p.w; bx += 12) {
+          propGfx.lineBetween(bx, p.y + 4, bx, p.y + 16);
+        }
+      } else if (p.kind === 'npc') {
+        propGfx.fillStyle(0xb91c1c, 0.9);
         propGfx.fillRoundedRect(p.x, p.y, p.w, p.h, 6);
         propGfx.lineStyle(2, 0xfef08a, 0.9);
         propGfx.strokeRoundedRect(p.x, p.y, p.w, p.h, 6);
+      }
+
+      // Subtle glowing interaction pip (bottom HUD shows exact prompt on approach — zero label clutter!)
+      if (p.kind !== 'billiard_table') {
+        propGfx.fillStyle(0xfef08a, 0.88);
+        propGfx.fillCircle(p.x + p.w / 2, p.y + 6, 4);
+        propGfx.lineStyle(1.5, 0x0f172a, 0.85);
+        propGfx.strokeCircle(p.x + p.w / 2, p.y + 6, 4);
       }
     }
     this.interiorContainer.add(propGfx);
@@ -1161,15 +1339,17 @@ export class HustWorldScene extends Phaser.Scene {
     this.interiorContainer.add(this.interiorDynamicGfx);
 
     for (const r of layout.rooms) {
+      // Only label distinct inner sub-rooms (top HUD banner already names main hall / single-room shops!)
+      if (layout.rooms.length <= 1 || r.kind === 'hall' || r.kind === 'corridor' || r.kind === 'utility') continue;
       const t = this.makeSharpText(r.x + r.w / 2, r.y + 24, r.label, {
-        fontSize: '11.5px',
+        fontSize: '10px',
         fontStyle: 'bold',
-        color: r.kind === 'billiard' ? '#e2e8f0' : '#0f172a',
-        backgroundColor: r.kind === 'billiard' ? '#0f172ad8' : '#ffffffd8',
-        padding: { x: 7, y: 3 },
+        color: '#f8fafc',
+        backgroundColor: '#0f172ab8',
+        padding: { x: 6, y: 2 },
       })
         .setOrigin(0.5)
-        .setDepth(5200);
+        .setDepth(5150);
       this.interiorContainer.add(t);
     }
 
@@ -1216,16 +1396,18 @@ export class HustWorldScene extends Phaser.Scene {
       this.interiorContainer.add(t);
     }
 
+    // Only label billiard tables & TQB QR gate in-world; other props stay sleek and announce via HUD prompt on approach
     for (const p of layout.props) {
-      const t = this.makeSharpText(p.x + p.w / 2, p.y - 12, p.label, {
-        fontSize: '10.5px',
+      if (p.kind !== 'billiard_table' && p.kind !== 'guard_qr') continue;
+      const t = this.makeSharpText(p.x + p.w / 2, p.y - 10, p.label, {
+        fontSize: '10px',
         fontStyle: 'bold',
-        color: '#ffffff',
-        backgroundColor: '#0f172ad8',
-        padding: { x: 6, y: 3 },
+        color: '#fef08a',
+        backgroundColor: '#0f172ad4',
+        padding: { x: 5, y: 2 },
       })
         .setOrigin(0.5)
-        .setDepth(5200);
+        .setDepth(5180);
       this.interiorContainer.add(t);
     }
 
@@ -1357,6 +1539,8 @@ export class HustWorldScene extends Phaser.Scene {
     if (this.navigator.location.mode === 'overworld') {
       this.updateOverworldMovement(dt);
       this.updateAmbientNpcs(dt);
+      this.updateTraffic(dt);
+      this.updateOverworldWaterAnim(dt);
       this.updateNightLighting();
       this.drawGpsGuide();
     } else {
@@ -1678,6 +1862,9 @@ export class HustWorldScene extends Phaser.Scene {
       if (dec.kind === 'trophy_case' && hitRect({ x: dec.x + 6, y: dec.y + 8, w: 64, h: 46 })) return true;
       if (dec.kind === 'reception_desk' && hitRect({ x: dec.x + 6, y: dec.y + 8, w: 112, h: 32 })) return true;
       if (dec.kind === 'dining_table_vn' && hitRect({ x: dec.x + 6, y: dec.y + 8, w: 64, h: 30 })) return true;
+      if (dec.kind === 'water_cooler' && hitRect({ x: dec.x + 4, y: dec.y + 18, w: 20, h: 24 })) return true;
+      if (dec.kind === 'info_stand' && hitRect({ x: dec.x + 6, y: dec.y + 14, w: 40, h: 30 })) return true;
+      if (dec.kind === 'trash_can' && hitRect({ x: dec.x + 4, y: dec.y + 6, w: 14, h: 16 })) return true;
     }
     return false;
   }
@@ -1723,6 +1910,116 @@ export class HustWorldScene extends Phaser.Scene {
         fg.arc(npc.x, npc.y - 10, 155, dir - 0.36, dir + 0.36, false);
         fg.closePath();
         fg.fillPath();
+      }
+    }
+  }
+
+  private initTrafficVehicles(): void {
+    const W = this.mapData.meta.width;
+    const H = this.mapData.meta.height;
+    const specs: Omit<TrafficVehicle, 'sprite'>[] = [
+      // Đường Đại Cồ Việt (Eastbound y=250, Westbound y=188)
+      { x: 400, y: 250, dir: 'e', speed: 125, kind: 'bus', variant: 0, minBound: -120, maxBound: W + 120 },
+      { x: 1250, y: 250, dir: 'e', speed: 155, kind: 'moto', variant: 0, minBound: -80, maxBound: W + 80 },
+      { x: 2600, y: 250, dir: 'e', speed: 145, kind: 'moto', variant: 1, minBound: -80, maxBound: W + 80 },
+      { x: 3500, y: 188, dir: 'w', speed: 120, kind: 'bus', variant: 0, minBound: -120, maxBound: W + 120 },
+      { x: 1900, y: 188, dir: 'w', speed: 165, kind: 'moto', variant: 2, minBound: -80, maxBound: W + 80 },
+      { x: 920, y: 188, dir: 'w', speed: 150, kind: 'moto', variant: 0, minBound: -80, maxBound: W + 80 },
+      // Đường Giải Phóng (Southbound x=626, Northbound x=694)
+      { x: 626, y: 780, dir: 's', speed: 120, kind: 'bus', variant: 0, minBound: 140, maxBound: H + 120 },
+      { x: 626, y: 2150, dir: 's', speed: 150, kind: 'moto', variant: 1, minBound: 140, maxBound: H + 80 },
+      { x: 694, y: 2950, dir: 'n', speed: 125, kind: 'bus', variant: 0, minBound: 140, maxBound: H + 120 },
+      { x: 694, y: 1320, dir: 'n', speed: 160, kind: 'moto', variant: 2, minBound: 140, maxBound: H + 80 },
+      { x: 694, y: 2350, dir: 'n', speed: 145, kind: 'moto', variant: 0, minBound: 140, maxBound: H + 80 },
+      // Phố Trần Đại Nghĩa (Southbound x=2806, Northbound x=2854)
+      { x: 2806, y: 650, dir: 's', speed: 135, kind: 'moto', variant: 0, minBound: 220, maxBound: 3300 },
+      { x: 2806, y: 2280, dir: 's', speed: 140, kind: 'moto', variant: 2, minBound: 220, maxBound: 3300 },
+      { x: 2854, y: 2740, dir: 'n', speed: 138, kind: 'moto', variant: 1, minBound: 220, maxBound: 3300 },
+      { x: 2854, y: 1260, dir: 'n', speed: 142, kind: 'moto', variant: 0, minBound: 220, maxBound: 3300 },
+      // Phố Tạ Quang Bửu E-W (y=1668 / 1712)
+      { x: 3150, y: 1712, dir: 'e', speed: 128, kind: 'moto', variant: 1, minBound: 2820, maxBound: W + 60 },
+      { x: 4050, y: 1668, dir: 'w', speed: 132, kind: 'moto', variant: 2, minBound: 2820, maxBound: W + 60 },
+      // Phố Lê Thanh Nghị (y=3256 / 3304)
+      { x: 1120, y: 3304, dir: 'e', speed: 135, kind: 'moto', variant: 0, minBound: -60, maxBound: W + 60 },
+      { x: 3120, y: 3304, dir: 'e', speed: 142, kind: 'moto', variant: 2, minBound: -60, maxBound: W + 60 },
+      { x: 3680, y: 3256, dir: 'w', speed: 138, kind: 'moto', variant: 1, minBound: -60, maxBound: W + 60 },
+    ];
+
+    this.trafficVehicles = specs.map((s) => {
+      const texKey = s.kind === 'bus' ? `veh_bus_${s.dir}` : `veh_moto_${s.variant}_${s.dir}`;
+      const spr = this.add.image(s.x, s.y, texKey).setOrigin(0.5, 0.85).setDepth(s.y);
+      this.overworldDepthObjs.push(spr);
+      return { ...s, sprite: spr };
+    });
+  }
+
+  private updateTraffic(dt: number): void {
+    const px = this.playerX;
+    const py = this.playerY;
+    for (const v of this.trafficVehicles) {
+      // Courtesy slow-down / yield if player stands directly in vehicle's path
+      let blocked = false;
+      if (v.dir === 'e' && Math.abs(py - v.y) < 26 && px > v.x && px - v.x < 72) blocked = true;
+      else if (v.dir === 'w' && Math.abs(py - v.y) < 26 && px < v.x && v.x - px < 72) blocked = true;
+      else if (v.dir === 's' && Math.abs(px - v.x) < 24 && py > v.y && py - v.y < 72) blocked = true;
+      else if (v.dir === 'n' && Math.abs(px - v.x) < 24 && py < v.y && v.y - py < 72) blocked = true;
+
+      if (!blocked) {
+        if (v.dir === 'e') {
+          v.x += v.speed * dt;
+          if (v.x > v.maxBound) v.x = v.minBound;
+        } else if (v.dir === 'w') {
+          v.x -= v.speed * dt;
+          if (v.x < v.minBound) v.x = v.maxBound;
+        } else if (v.dir === 's') {
+          v.y += v.speed * dt;
+          if (v.y > v.maxBound) v.y = v.minBound;
+        } else {
+          v.y -= v.speed * dt;
+          if (v.y < v.minBound) v.y = v.maxBound;
+        }
+      }
+      if (v.sprite) {
+        v.sprite.setPosition(Math.round(v.x), Math.round(v.y));
+        v.sprite.setDepth(v.y);
+      }
+    }
+  }
+
+  private updateOverworldWaterAnim(dt: number): void {
+    if (!this.waterShimmerGfx) return;
+    this.waterAnimTimer += dt;
+    // Update gentle ripples ~12fps for smooth look & tiny CPU cost
+    if (Math.floor((this.waterAnimTimer - dt) * 12) === Math.floor(this.waterAnimTimer * 12)) return;
+
+    const g = this.waterShimmerGfx;
+    g.clear();
+    const t = this.waterAnimTimer;
+
+    // Animated ripples on Hồ Tiền
+    for (const w of this.mapData.waters) {
+      const xs = w.polygon.map((p) => p[0]);
+      const ys = w.polygon.map((p) => p[1]);
+      const x0 = Math.min(...xs) + 24;
+      const x1 = Math.max(...xs) - 36;
+      const y0 = Math.min(...ys) + 30;
+      const y1 = Math.max(...ys) - 24;
+      g.fillStyle(0xbae6fd, 0.36);
+      for (let i = 0; i < 10; i++) {
+        const rx = x0 + ((i * 73 + t * 14) % Math.max(40, x1 - x0));
+        const ry = y0 + ((i * 41) % Math.max(40, y1 - y0));
+        const rw = 10 + Math.sin(t * 2 + i) * 4;
+        g.fillRect(rx, ry, rw, 2);
+      }
+    }
+
+    // Animated fountain shimmer at Quảng trường C1
+    const fountain = this.mapData.outdoorProps.find((p) => p.kind === 'fountain');
+    if (fountain) {
+      g.fillStyle(0xe0f2fe, 0.55);
+      for (let k = 0; k < 4; k++) {
+        const ang = t * 2.6 + (k * Math.PI) / 2;
+        g.fillCircle(fountain.x + Math.cos(ang) * 14, fountain.y - 8 + Math.sin(ang) * 5, 2.2);
       }
     }
   }

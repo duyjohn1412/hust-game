@@ -83,6 +83,30 @@ export function buildNpcsForArchetype(
           },
         },
       },
+      {
+        id: `${buildingId}_f${floor}_coder`,
+        name: 'Đức K68 (Sinh viên IT)',
+        role: 'Khách ngồi chạy deadline',
+        spriteKind: 'student',
+        x: 520,
+        y: 250,
+        startNodeId: 'root',
+        nodes: {
+          root: {
+            id: 'root',
+            text: '"Mình ra Highlands ngay góc Cổng Trần Đại Nghĩa ngồi debug từ sáng tới giờ! Bạn cần chia sẻ tài liệu Giải tích hay đề C++ không?"',
+            choices: [
+              { label: 'Trao đổi thuật toán cùng đàn anh (+1 Kiến thức, -3 Thể lực)', nextId: 'ok', knowledgeDelta: 1, staminaDelta: -3 },
+              { label: 'Thôi cậu cố gánh team đồ án tiếp nhé!' },
+            ],
+          },
+          ok: {
+            id: 'ok',
+            text: '"Xong! Nhớ nắm chắc con trỏ, struct và cây nhị phân — dân SoICT B1 hay thi sâu phần này lắm."',
+            choices: [{ label: 'Quá uy tín anh ơi!' }],
+          },
+        },
+      },
     ];
   }
 
@@ -246,6 +270,22 @@ export function buildNpcsForArchetype(
           learn: { id: 'learn', text: '"Kỹ sư Bách khoa dù học CNTT hay Cơ khí cũng cần hiểu thực tế sản xuất — từ lập trình nhúng đến điều khiển máy CNC!"', choices: [{ label: 'Quá bổ ích ạ!' }] },
         },
       },
+      {
+        id: `${buildingId}_f${floor}_cad`,
+        name: 'Phong K68 (SV Cơ khí)',
+        role: 'Sinh viên làm đồ án CNC',
+        spriteKind: 'student',
+        x: 600,
+        y: 440,
+        startNodeId: 'root',
+        nodes: {
+          root: {
+            id: 'root',
+            text: '"Anh đang căn chỉnh trục phôi trên máy tiện CNC ở xưởng C3. Mấy bạn IT1 sang đây ngắm đồ án Chi tiết máy cho biết mùi xưởng Bách khoa nhé!"',
+            choices: [{ label: 'Chúc anh bảo vệ đồ án điểm A+ nhé!' }],
+          },
+        },
+      },
     ];
   }
 
@@ -356,6 +396,22 @@ export function buildNpcsForArchetype(
             ],
           },
           swim: { id: 'swim', text: '"Bơi 4 vòng bể xong người khỏe khoắn hẳn! Vận động đều rất tốt cho dân IT hay ngồi máy tính."', choices: [{ label: 'Sảng khoái quá thầy ơi!' }] },
+        },
+      },
+      {
+        id: `${buildingId}_swim_stud`,
+        name: 'Khánh K70 (CLB Bơi HUST)',
+        role: 'Sinh viên tập bơi Bể Bách Khoa',
+        spriteKind: 'student',
+        x: 560,
+        y: 120,
+        startNodeId: 'root',
+        nodes: {
+          root: {
+            id: 'root',
+            text: '"Chiều tầm 16h–18h bể bơi đông vui lắm! Nhớ mang thẻ sinh viên để mua vé 25k–50k nhé."',
+            choices: [{ label: 'Ok cảm ơn bạn!' }],
+          },
         },
       },
     ];
