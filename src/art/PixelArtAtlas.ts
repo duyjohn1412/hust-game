@@ -923,18 +923,32 @@ function buildProtagonistSprites(scene: Phaser.Scene): void {
 
 function buildNpcSprites(scene: Phaser.Scene): void {
   const styles: Record<
-    NpcSpriteKind,
-    { shirt: string; shirtHi: string; shirtShade: string; pants: string; hair: string; hat?: string; glasses?: boolean; tattoo?: boolean }
+    Exclude<NpcSpriteKind, 'cat'>,
+    {
+      shirt: string;
+      shirtHi: string;
+      shirtShade: string;
+      pants: string;
+      hair: string;
+      hat?: string;
+      glasses?: boolean;
+      tattoo?: boolean;
+      backpack?: boolean;
+    }
   > = {
     guard: { shirt: '#1d4ed8', shirtHi: '#3b82f6', shirtShade: '#1e3a8a', pants: '#111827', hair: '#475569', hat: '#1e3a8a' },
     lecturer: { shirt: '#e8eef5', shirtHi: '#ffffff', shirtShade: '#b8c4d4', pants: '#334155', hair: '#242930', glasses: true },
     staff: { shirt: '#d97706', shirtHi: '#f59e0b', shirtShade: '#9a4d06', pants: '#283548', hair: '#3b251c' },
-    student: { shirt: '#15803d', shirtHi: '#22c55e', shirtShade: '#14532d', pants: '#1e293b', hair: '#1f2937' },
+    student: { shirt: '#15803d', shirtHi: '#22c55e', shirtShade: '#14532d', pants: '#1e293b', hair: '#1f2937', backpack: true },
     tattoo: { shirt: '#1f2937', shirtHi: '#374151', shirtShade: '#111827', pants: '#18181b', hair: '#991b1b', tattoo: true },
     doctor: { shirt: '#f1f5f9', shirtHi: '#ffffff', shirtShade: '#cbd5e1', pants: '#0369a1', hair: '#3b251c', glasses: true },
+    broker: { shirt: '#881337', shirtHi: '#be123c', shirtShade: '#4c0519', pants: '#18181b', hair: '#0f172a', glasses: true },
+    hoodie: { shirt: '#312e81', shirtHi: '#4f46e5', shirtShade: '#1e1b4b', pants: '#0f172a', hair: '#1f2937', glasses: true, backpack: true },
+    alumni: { shirt: '#0f766e', shirtHi: '#14b8a6', shirtShade: '#115e59', pants: '#334155', hair: '#27272a', glasses: true },
+    vendor: { shirt: '#b45309', shirtHi: '#f59e0b', shirtShade: '#78350f', pants: '#292524', hair: '#3b251c', hat: '#d4a359' },
   };
 
-  (Object.keys(styles) as NpcSpriteKind[]).forEach((kind) => {
+  (Object.keys(styles) as Array<Exclude<NpcSpriteKind, 'cat'>>).forEach((kind) => {
     const st = styles[kind];
     drawHumanCharacter(
       scene,
@@ -953,10 +967,70 @@ function buildNpcSprites(scene: Phaser.Scene): void {
         glasses: st.glasses,
         hat: st.hat,
         tattoo: st.tattoo,
+        backpack: st.backpack,
       },
       false
     );
   });
+
+  // Campus Cat ("Hoàng thượng Mèo Bách Khoa") 32x48 sprite with #2b1e19 outline
+  {
+    const [s, ctx] = makeCanvas(16, 24);
+    ctx.fillStyle = 'rgba(22, 18, 16, 0.32)';
+    ctx.beginPath();
+    ctx.ellipse(8, 22, 5.5, 1.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Curled orange-striped tail
+    px(ctx, 11, 16, 4, 2, '#2b1e19');
+    px(ctx, 12, 15, 2, 2, '#ea580c');
+    px(ctx, 13, 14, 2, 2, '#f97316');
+
+    // Chubby seated cat torso + white chest/paws
+    px(ctx, 4, 13, 8, 9, '#2b1e19');
+    px(ctx, 5, 14, 6, 7, '#f97316');
+    px(ctx, 6, 15, 4, 5, '#fef3c7');
+    px(ctx, 5, 20, 2, 2, '#ffffff');
+    px(ctx, 9, 20, 2, 2, '#ffffff');
+    // Red collar with golden bell
+    px(ctx, 5, 13, 6, 1, '#dc2626');
+    px(ctx, 7, 14, 2, 1, '#facc15');
+
+    // Cat head + pointed ears + whisker stripes
+    px(ctx, 4, 7, 8, 6, '#2b1e19');
+    px(ctx, 4, 5, 2, 3, '#2b1e19');
+    px(ctx, 10, 5, 2, 3, '#2b1e19');
+    px(ctx, 5, 6, 1, 2, '#fb923c');
+    px(ctx, 10, 6, 1, 2, '#fb923c');
+    px(ctx, 5, 8, 6, 5, '#fb923c');
+    px(ctx, 7, 8, 2, 2, '#c2410c');
+    // Eyes & pink nose
+    px(ctx, 6, 10, 1, 1, '#0f172a');
+    px(ctx, 9, 10, 1, 1, '#0f172a');
+    px(ctx, 7, 11, 2, 1, '#f472b6');
+    px(ctx, 6, 12, 4, 1, '#ffffff');
+
+    const [out, octx] = makeCanvas(32, 48);
+    octx.drawImage(s, 0, 0, 32, 48);
+    register(scene, 'npc_cat', out);
+  }
+
+  // Sparkling Collectible Drop Sprite (24x24)
+  {
+    const [c, ctx] = makeCanvas(24, 24);
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+    ctx.beginPath();
+    ctx.arc(12, 12, 10, 0, Math.PI * 2);
+    ctx.fill();
+    px(ctx, 7, 7, 10, 10, '#0f172a');
+    px(ctx, 8, 8, 8, 8, '#facc15');
+    px(ctx, 9, 9, 6, 4, '#fef08a');
+    px(ctx, 11, 4, 2, 3, '#fef9c3');
+    px(ctx, 11, 17, 2, 3, '#fef9c3');
+    px(ctx, 4, 11, 3, 2, '#fef9c3');
+    px(ctx, 17, 11, 3, 2, '#fef9c3');
+    register(scene, 'prop_sparkle_drop', c);
+  }
 }
 
 // =============================================================================

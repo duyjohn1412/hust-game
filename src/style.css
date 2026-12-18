@@ -235,8 +235,8 @@ body {
 /* Vertical Multi-Floor Stack Panel */
 .floor-panel {
   right: 12px;
-  top: 176px;
-  width: 185px;
+  top: 274px;
+  width: 210px;
   padding: 10px;
 }
 
@@ -251,7 +251,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  max-height: 280px;
+  max-height: 225px;
   overflow-y: auto;
 }
 
@@ -1238,4 +1238,235 @@ dialog::backdrop {
 .pool-btn-row {
   display: flex;
   gap: 8px;
+}
+
+/* Top-Right Quest & Journal Trigger */
+.journal-trigger-btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  background: rgba(127, 29, 29, 0.72);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  border-radius: 6px;
+  padding: 5px 8px;
+  color: #fef9c3;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  margin-top: 2px;
+}
+
+.journal-trigger-btn:hover {
+  background: rgba(170, 29, 43, 0.92);
+  border-color: #fde047;
+}
+
+.journal-trigger-btn kbd {
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fde047;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-family: inherit;
+}
+
+.hud-quest-line {
+  background: rgba(30, 41, 59, 0.85);
+  border-left: 3px solid #facc15;
+  border-radius: 4px;
+  padding: 4px 7px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dlg-choice-btn.is-locked {
+  opacity: 0.56;
+  border-color: rgba(148, 163, 184, 0.25);
+  cursor: not-allowed;
+}
+
+/* Modal 6: Quest Journal, Easter Eggs & Backpack */
+#journal-dialog {
+  width: min(820px, 95vw);
+}
+
+.journal-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+  max-height: 76vh;
+}
+
+.journal-tabs {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+  padding-bottom: 8px;
+}
+
+.journal-tab {
+  background: #1e293b;
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 7px;
+  padding: 6px 12px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.journal-tab.is-active {
+  background: var(--crimson);
+  color: #fef9c3;
+  border-color: rgba(254, 240, 138, 0.65);
+}
+
+.journal-content {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+
+.quest-card {
+  background: #1e293b;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 9px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quest-card.is-active {
+  border-color: rgba(250, 204, 21, 0.6);
+  background: rgba(30, 41, 59, 0.96);
+}
+
+.quest-card.is-done {
+  border-color: rgba(74, 222, 128, 0.45);
+  background: rgba(20, 45, 34, 0.62);
+}
+
+.quest-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.quest-head strong {
+  font-size: 13.5px;
+  color: #fef08a;
+}
+
+.quest-status {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.quest-status.done {
+  background: #15803d;
+  color: #dcfce7;
+}
+
+.quest-status.active {
+  background: #b45309;
+  color: #fef3c7;
+}
+
+.quest-status.idle {
+  background: #334155;
+  color: #cbd5e1;
+}
+
+.quest-meta {
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+.quest-summary {
+  margin: 0;
+  font-size: 12.5px;
+  color: #e2e8f0;
+  line-height: 1.45;
+}
+
+.quest-step-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.quest-step-row.is-current {
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fef9c3;
+}
+
+.quest-reward {
+  font-size: 11.5px;
+  color: #4ade80;
+  font-weight: 600;
+}
+
+.egg-grid,
+.item-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.egg-card,
+.item-card {
+  background: #1e293b;
+  border: 1px dashed rgba(148, 163, 184, 0.35);
+  border-radius: 9px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.egg-card.is-found {
+  border-style: solid;
+  border-color: rgba(250, 204, 21, 0.7);
+  background: linear-gradient(160deg, rgba(127, 29, 29, 0.35), rgba(30, 41, 59, 0.95));
+}
+
+.item-card.is-owned {
+  border-style: solid;
+  border-color: rgba(56, 189, 248, 0.6);
+}
+
+.egg-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fde047;
+}
+
+.egg-desc {
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.4;
 }

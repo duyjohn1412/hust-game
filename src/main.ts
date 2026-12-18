@@ -16,6 +16,7 @@ worldScene.setCallbacks({
   onOpenDialogue: (npc) => hud.openDialogue(npc),
   onOpenPlaceInfo: (info) => hud.openPlaceInfo(info),
   onOpenPoolGame: (config) => hud.openPoolModal(config),
+  onOpenJournal: () => hud.openJournal(),
   getMinimapCanvas: () => hud.getMinimapCanvas(),
 });
 

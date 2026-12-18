@@ -325,9 +325,26 @@ export interface InteractableProp {
   knowledgeDelta?: number;
   drlDelta?: number;
   requiresQrGate?: boolean;
+  setFlag?: string;
+  giveItem?: string;
+  requireFlag?: string;
+  onceFlag?: string;
+  unlockEasterEggId?: string;
+  advanceQuest?: { id: string; step: number };
 }
 
-export type NpcSpriteKind = 'guard' | 'lecturer' | 'staff' | 'student' | 'tattoo' | 'doctor';
+export type NpcSpriteKind =
+  | 'guard'
+  | 'lecturer'
+  | 'staff'
+  | 'student'
+  | 'tattoo'
+  | 'doctor'
+  | 'cat'
+  | 'broker'
+  | 'hoodie'
+  | 'alumni'
+  | 'vendor';
 
 export interface DialogueChoice {
   label: string;
@@ -337,13 +354,53 @@ export interface DialogueChoice {
   knowledgeDelta?: number;
   drlDelta?: number;
   alertDelta?: number;
-  action?: 'unlock_tqb_qr' | 'open_map';
+  requireFlag?: string;
+  forbidFlag?: string;
+  requireItem?: string;
+  forbidItem?: string;
+  minKnowledge?: number;
+  minMoney?: number;
+  minDrl?: number;
+  minAlert?: number;
+  minHour?: number;
+  maxHour?: number;
+  chance?: number;
+  failNextId?: string;
+  failMoneyDelta?: number;
+  failStaminaDelta?: number;
+  failAlertDelta?: number;
+  failSetFlag?: string;
+  failToast?: string;
+  setFlag?: string;
+  clearFlag?: string;
+  giveItem?: string;
+  consumeItem?: string;
+  startQuestId?: string;
+  advanceQuest?: { id: string; step: number };
+  completeQuestId?: string;
+  unlockEasterEggId?: string;
+  toastMessage?: string;
+  toastTone?: 'info' | 'warn' | 'success';
+  action?: 'unlock_tqb_qr' | 'open_map' | 'clear_alert' | 'open_journal' | 'fast_travel';
+  travelTarget?: { x: number; y: number; label: string };
+}
+
+export interface ConditionalRedirect {
+  requireFlag?: string;
+  forbidFlag?: string;
+  requireItem?: string;
+  minHour?: number;
+  maxHour?: number;
+  minAlert?: number;
+  minKnowledge?: number;
+  targetNodeId: string;
 }
 
 export interface DialogueNode {
   id: string;
   text: string;
   choices: DialogueChoice[];
+  conditionalRedirects?: ConditionalRedirect[];
 }
 
 export interface NpcDef {
@@ -356,6 +413,40 @@ export interface NpcDef {
   floor?: number;
   startNodeId: string;
   nodes: Record<string, DialogueNode>;
+  visibleHours?: [number, number];
+  questId?: string;
+}
+
+export interface GameItemDef {
+  id: string;
+  name: string;
+  icon: string;
+  description: string;
+}
+
+export interface QuestStepDef {
+  step: number;
+  text: string;
+  gps?: { name: string; x: number; y: number };
+}
+
+export interface QuestDef {
+  id: string;
+  title: string;
+  category: 'main' | 'side' | 'secret';
+  giver: string;
+  summary: string;
+  rewardText: string;
+  steps: QuestStepDef[];
+}
+
+export interface EasterEggDef {
+  id: string;
+  title: string;
+  icon: string;
+  hint: string;
+  story: string;
+  rewardText: string;
 }
 
 export interface FloorLayout {

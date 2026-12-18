@@ -249,15 +249,26 @@ function buildTqbFloors(): Record<number, FloorLayout> {
         {
           id: `tqb_f${f}_desk2`,
           kind: 'desk',
-          label: `Kệ sách tầng ${f}`,
+          label: f >= 9 ? `Kệ sách tầng ${f} (Tìm Vở Thủ khoa)` : `Kệ sách tầng ${f}`,
           x: 755,
           y: 435,
           w: 80,
           h: 56,
-          message:
-            f >= 9
-              ? 'Trên kệ tầng cao có nhiều sách chuyên khảo tiếng Anh và góc cửa sổ nhìn trọn Hồ Tiền.'
-              : 'Kệ sách giáo trình Bách khoa. Bạn tìm thấy vài ghi chú công thức viết tay của khóa trước!',
+          ...(f >= 9
+            ? {
+                giveItem: 'vo_giai_tich',
+                onceFlag: 'found_vo_giai_tich',
+                setFlag: 'found_vo_giai_tich',
+                unlockEasterEggId: 'ee_tqb_k56',
+                advanceQuest: { id: 'q_tqb_notebook', step: 2 },
+                knowledgeDelta: 2,
+                message:
+                  '📖 Phát hiện quyển "Vở Giải tích Thủ khoa K56" kẹt sâu trong kệ sách view Hồ Tiền! Kẹp bên trong có mảnh giấy: "N.V.T - K56 - BK Alumni House" (+2 Kiến thức).',
+              }
+            : {
+                message:
+                  'Kệ sách giáo trình Bách khoa. Bạn tìm thấy vài ghi chú công thức viết tay của khóa trước!',
+              }),
         },
       ];
       floors[f] = {

@@ -1,5 +1,6 @@
 import { getBuildingInterior } from '../data/interiors';
 import { getPlaceInfoForBuilding } from '../data/placeInfo';
+import { EASTER_EGGS, GAME_ITEMS, QUESTS } from '../data/quests';
 import { PoolGameController, PoolMatchConfig } from '../minigames/PoolGame';
 import { GameSnapshot, HustWorldScene } from '../scenes/HustWorldScene';
 import { BuildingFeature, DialogueChoice, ElevatorCabinState, NpcDef, PlaceInfoEntry } from '../types/map';
@@ -104,6 +105,12 @@ export class HudController {
   private qrDialog = document.getElementById('qr-dialog') as HTMLDialogElement;
   private qrUnlockBtn = document.getElementById('qr-unlock-btn') as HTMLButtonElement;
 
+  private journalDialog = document.getElementById('journal-dialog') as HTMLDialogElement;
+  private journalContent = document.getElementById('journal-content') as HTMLElement;
+  private hudQuestSummary = document.getElementById('hud-quest-summary') as HTMLElement;
+  private hudActiveQuest = document.getElementById('hud-active-quest') as HTMLElement;
+  private activeJournalTab: 'quests' | 'eggs' | 'items' = 'quests';
+
   private poolDialog = document.getElementById('pool-dialog') as HTMLDialogElement;
   private poolTitle = document.getElementById('pool-title') as HTMLElement;
   private poolCanvas = document.getElementById('pool-canvas') as HTMLCanvasElement;
@@ -126,7 +133,7 @@ export class HudController {
 
   // Active RPG dialogue state
   private activeNpc: NpcDef | null = null;
-  private activeChoices: DialogueChoice[] = [];
+  private activeChoices: Array<{ choice: DialogueChoice; lockedReason?: string }> = [];
 
   // HUSTMap interactive zoom/pan state
   private mapZoom = 1;
@@ -343,6 +350,18 @@ export class HudController {
       this.scene.enterBuildingFromUi(info.enterableBuildingId, info.entranceId);
     });
 
+    // Journal modal events
+    document.getElementById('btn-open-journal')?.addEventListener('click', () => {
+      this.openJournal();
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-journal-tab]').forEach((tabBtn) => {
+      tabBtn.addEventListener('click', () => {
+        const tab = tabBtn.dataset.journalTab as 'quests' | 'eggs' | 'items';
+        this.activeJournalTab = tab;
+        this.renderJournalContent();
+      });
+    });
+
     // Dialogue controls
     this.dlgCloseBtn.addEventListener('click', () => this.closeDialogue());
 
@@ -353,10 +372,10 @@ export class HudController {
         this.closeDialogue();
         return;
       }
-      const idx = ['1', '2', '3', '4'].indexOf(e.key);
-      if (idx >= 0 && this.activeChoices[idx]) {
+      const idx = ['1', '2', '3', '4', '5', '6'].indexOf(e.key);
+      if (idx >= 0 && this.activeChoices[idx] && !this.activeChoices[idx].lockedReason) {
         e.preventDefault();
-        this.pickDialogueChoice(this.activeChoices[idx]);
+        this.pickDialogueChoice(this.activeChoices[idx].choice);
       }
     });
 
@@ -383,7 +402,7 @@ export class HudController {
     });
 
     // Ensure returnValue reset and light-dismiss fallback for browsers without closedby="any"
-    for (const dlg of [this.mapDialog, this.elevatorDialog, this.qrDialog, this.placeInfoDialog, this.poolDialog]) {
+    for (const dlg of [this.mapDialog, this.elevatorDialog, this.qrDialog, this.placeInfoDialog, this.poolDialog, this.journalDialog]) {
       dlg.addEventListener('close', () => {
         if (dlg === this.elevatorDialog && this.activeCabinId) {
           this.scene.stepOutOfElevator(this.activeCabinId);
@@ -402,7 +421,7 @@ export class HudController {
         const r = dialog.getBoundingClientRect();
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
       };
-      for (const dialog of [this.mapDialog, this.qrDialog, this.placeInfoDialog, this.poolDialog]) {
+      for (const dialog of [this.mapDialog, this.qrDialog, this.placeInfoDialog, this.poolDialog, this.journalDialog]) {
         let pressedOutside = false;
         dialog.addEventListener('pointerdown', (e) => {
           pressedOutside = outside(e, dialog);
@@ -428,38 +447,44 @@ export class HudController {
 
   private renderDialogueNode(nodeId: string): void {
     if (!this.activeNpc) return;
-    const node = this.activeNpc.nodes[nodeId];
-    if (!node) {
+    if (!this.activeNpc.nodes[nodeId]) {
       this.closeDialogue();
       return;
     }
 
-    this.dlgText.textContent = node.text;
+    const resolved = this.scene.resolveDialogueNode(this.activeNpc, nodeId);
+    this.dlgText.textContent = resolved.text;
     this.dlgChoicesEl.innerHTML = '';
-    this.activeChoices = node.choices;
+    this.activeChoices = resolved.choices;
 
-    node.choices.forEach((choice, idx) => {
+    resolved.choices.forEach(({ choice, lockedReason }, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'dlg-choice-btn';
+      btn.className = `dlg-choice-btn${lockedReason ? ' is-locked' : ''}`;
+      if (lockedReason) {
+        btn.disabled = true;
+      }
 
       const keyTag = document.createElement('span');
       keyTag.className = 'dlg-key-tag';
       keyTag.textContent = String(idx + 1);
 
       const labelSpan = document.createElement('span');
-      labelSpan.textContent = choice.label;
+      labelSpan.textContent = lockedReason ? `${choice.label} — [${lockedReason}]` : choice.label;
 
       btn.append(keyTag, labelSpan);
-      btn.addEventListener('click', () => this.pickDialogueChoice(choice));
+      if (!lockedReason) {
+        btn.addEventListener('click', () => this.pickDialogueChoice(choice));
+      }
       this.dlgChoicesEl.append(btn);
     });
   }
 
   private pickDialogueChoice(choice: DialogueChoice): void {
-    this.scene.applyDialogueChoice(choice);
-    if (choice.nextId && this.activeNpc?.nodes[choice.nextId]) {
-      this.renderDialogueNode(choice.nextId);
+    const outcome = this.scene.applyDialogueChoice(choice);
+    if (outcome.stayOnSame) return;
+    if (outcome.nextNodeId && this.activeNpc?.nodes[outcome.nextNodeId]) {
+      this.renderDialogueNode(outcome.nextNodeId);
     } else {
       this.closeDialogue();
     }
@@ -494,6 +519,14 @@ export class HudController {
 
     this.knowledgeText.textContent = String(snap.knowledge);
     this.drlText.textContent = String(snap.drl);
+
+    this.hudQuestSummary.textContent = `📋 Nhiệm vụ ${snap.questsCompleted}/${snap.questsTotal} • ⭐ Bí mật ${snap.easterEggsFound}/${snap.easterEggsTotal}`;
+    if (snap.activeQuestTitle && snap.activeQuestStepText) {
+      this.hudActiveQuest.hidden = false;
+      this.hudActiveQuest.textContent = `▶ ${snap.activeQuestTitle}: ${snap.activeQuestStepText}`;
+    } else {
+      this.hudActiveQuest.hidden = true;
+    }
 
     this.minimapLabel.textContent =
       snap.mode === 'interior'
@@ -733,6 +766,149 @@ export class HudController {
     );
 
     if (!this.placeInfoDialog.open) this.placeInfoDialog.showModal();
+  }
+
+  public openJournal(tab?: 'quests' | 'eggs' | 'items'): void {
+    if (tab) this.activeJournalTab = tab;
+    this.renderJournalContent();
+    if (!this.journalDialog.open) this.journalDialog.showModal();
+  }
+
+  private renderJournalContent(): void {
+    const st = this.scene.getJournalState();
+    const doneQuests = QUESTS.filter((q) => st.questSteps[q.id] === 999).length;
+    const foundEggs = st.easterEggs.length;
+    const ownedItems = st.items.length;
+
+    document.querySelectorAll<HTMLButtonElement>('[data-journal-tab]').forEach((btn) => {
+      const t = btn.dataset.journalTab as 'quests' | 'eggs' | 'items';
+      btn.classList.toggle('is-active', t === this.activeJournalTab);
+      if (t === 'quests') btn.textContent = `📋 Nhiệm vụ (${doneQuests}/${QUESTS.length})`;
+      if (t === 'eggs') btn.textContent = `⭐ Easter Eggs (${foundEggs}/${EASTER_EGGS.length})`;
+      if (t === 'items') btn.textContent = `🎒 Ba lô (${ownedItems})`;
+    });
+
+    this.journalContent.innerHTML = '';
+
+    if (this.activeJournalTab === 'quests') {
+      const catLabel = { main: 'Chính tuyến', side: 'Nhiệm vụ phụ', secret: 'Nhiệm vụ ẩn' } as const;
+      const sorted = [...QUESTS].sort((a, b) => {
+        const sa = st.questSteps[a.id];
+        const sb = st.questSteps[b.id];
+        const rank = (s: number | undefined) => (s === 999 ? 2 : s !== undefined ? 0 : 1);
+        return rank(sa) - rank(sb);
+      });
+
+      for (const q of sorted) {
+        const step = st.questSteps[q.id];
+        const isDone = step === 999;
+        const isActive = step !== undefined && !isDone;
+
+        const card = document.createElement('div');
+        card.className = `quest-card${isDone ? ' is-done' : isActive ? ' is-active' : ''}`;
+
+        const head = document.createElement('div');
+        head.className = 'quest-head';
+        const title = document.createElement('strong');
+        title.textContent = `${q.title} • (${catLabel[q.category]})`;
+        const pill = document.createElement('span');
+        pill.className = `quest-status ${isDone ? 'done' : isActive ? 'active' : 'idle'}`;
+        pill.textContent = isDone ? '✓ Hoàn thành' : isActive ? `Đang làm (${step}/${q.steps.length})` : 'Chưa nhận';
+        head.append(title, pill);
+
+        const meta = document.createElement('div');
+        meta.className = 'quest-meta';
+        meta.textContent = `Người giao: ${q.giver}`;
+
+        const summary = document.createElement('p');
+        summary.className = 'quest-summary';
+        summary.textContent = q.summary;
+
+        card.append(head, meta, summary);
+
+        q.steps.forEach((s) => {
+          const isCur = isActive && s.step === step;
+          const stepDone = isDone || (isActive && s.step < step);
+          if (!isActive && !isDone && s.step > 1) return;
+
+          const row = document.createElement('div');
+          row.className = `quest-step-row${isCur ? ' is-current' : ''}`;
+          const txt = document.createElement('span');
+          txt.textContent = `${stepDone ? '✓' : isCur ? '▶' : '•'} Bước ${s.step}: ${s.text}`;
+          row.append(txt);
+
+          if (s.gps && !isDone) {
+            const gpsBtn = document.createElement('button');
+            gpsBtn.type = 'button';
+            gpsBtn.className = 'btn-secondary';
+            gpsBtn.textContent = 'Đặt GPS';
+            gpsBtn.addEventListener('click', () => {
+              this.scene.setGpsTarget(s.gps!);
+              this.journalDialog.close('gps');
+              this.showToast(`Đã ghim GPS tới ${s.gps!.name}.`, 'info');
+            });
+            row.append(gpsBtn);
+          }
+          card.append(row);
+        });
+
+        const reward = document.createElement('div');
+        reward.className = 'quest-reward';
+        reward.textContent = `🎁 Phần thưởng: ${q.rewardText}`;
+        card.append(reward);
+        this.journalContent.append(card);
+      }
+      return;
+    }
+
+    if (this.activeJournalTab === 'eggs') {
+      const grid = document.createElement('div');
+      grid.className = 'egg-grid';
+      for (const egg of EASTER_EGGS) {
+        const found = st.easterEggs.includes(egg.id);
+        const card = document.createElement('div');
+        card.className = `egg-card${found ? ' is-found' : ''}`;
+        const title = document.createElement('div');
+        title.className = 'egg-title';
+        title.textContent = `${found ? egg.icon : '🔒'} ${found ? egg.title : 'Bí mật chưa khám phá'}`;
+        const desc = document.createElement('div');
+        desc.className = 'egg-desc';
+        desc.textContent = found ? egg.story : `Gợi ý: ${egg.hint}`;
+        const reward = document.createElement('div');
+        reward.className = 'quest-reward';
+        reward.textContent = found ? `✓ ${egg.rewardText}` : `Phần thưởng: ${egg.rewardText}`;
+        card.append(title, desc, reward);
+        grid.append(card);
+      }
+      this.journalContent.append(grid);
+      return;
+    }
+
+    const grid = document.createElement('div');
+    grid.className = 'item-grid';
+    const allItems = Object.values(GAME_ITEMS);
+    if (st.items.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'quest-summary';
+      empty.textContent =
+        'Ba lô đang trống! Hãy nhặt vật phẩm phát sáng trên sân trường, mua Cá khô cho mèo ở Circle K, hoặc tìm Vở Thủ khoa trên tầng 9 Thư viện TQB.';
+      this.journalContent.append(empty);
+    }
+    for (const item of allItems) {
+      const owned = st.items.includes(item.id);
+      if (!owned) continue;
+      const card = document.createElement('div');
+      card.className = 'item-card is-owned';
+      const title = document.createElement('div');
+      title.className = 'egg-title';
+      title.textContent = `${item.icon} ${item.name}`;
+      const desc = document.createElement('div');
+      desc.className = 'egg-desc';
+      desc.textContent = item.description;
+      card.append(title, desc);
+      grid.append(card);
+    }
+    if (st.items.length > 0) this.journalContent.append(grid);
   }
 
   public openFullMap(): void {

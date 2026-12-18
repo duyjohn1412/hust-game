@@ -4,11 +4,13 @@ import { OUTDOOR_NPCS } from '../data/dialogues';
 import rawMapData from '../data/hustMapData.json';
 import { getBuildingInterior } from '../data/interiors';
 import { getPlaceInfoForBuilding, getPlaceInfoForLandmark } from '../data/placeInfo';
+import { EASTER_EGGS, isHourInRange, QUESTS } from '../data/quests';
 import { ElevatorSystem } from '../systems/ElevatorSystem';
 import { FloorNavigator } from '../systems/FloorNavigator';
 import type { PoolMatchConfig } from '../minigames/PoolGame';
 import {
   BuildingFeature,
+  ConditionalRedirect,
   DecorationKind,
   DialogueChoice,
   DoorDef,
@@ -68,10 +70,19 @@ export interface HudCallbacks {
   onOpenDialogue: (npc: NpcDef) => void;
   onOpenPlaceInfo: (info: PlaceInfoEntry) => void;
   onOpenPoolGame: (config: PoolMatchConfig) => void;
+  onOpenJournal: () => void;
   getMinimapCanvas: () => HTMLCanvasElement | null;
 }
 
 const SAVE_STORAGE_KEY = 'hust_sandbox_save_v1';
+
+export interface JournalStateSnapshot {
+  flags: string[];
+  items: string[];
+  questSteps: Record<string, number>;
+  easterEggs: string[];
+  currentHour: number;
+}
 
 export interface GameSnapshot {
   mode: 'overworld' | 'interior';
@@ -98,10 +109,38 @@ export interface GameSnapshot {
   elevators: ElevatorCabinState[];
   visitedCount: number;
   totalBuildings: number;
+  questsCompleted: number;
+  questsTotal: number;
+  easterEggsFound: number;
+  easterEggsTotal: number;
+  activeQuestTitle: string | null;
+  activeQuestStepText: string | null;
+  isRaining: boolean;
+}
+
+interface OverworldDropDef {
+  id: string;
+  flag: string;
+  label: string;
+  x: number;
+  y: number;
+  itemId?: string;
+  moneyDelta?: number;
+  knowledgeDelta?: number;
+  drlDelta?: number;
+  message: string;
+  sprite?: Phaser.GameObjects.Image;
+}
+
+interface OutdoorStoryEntry {
+  npc: NpcDef;
+  sprite: Phaser.GameObjects.Image;
+  label: Phaser.GameObjects.Text;
+  questBadge?: Phaser.GameObjects.Text;
 }
 
 interface ActiveInteraction {
-  kind: 'enter_building' | 'door' | 'stair' | 'elevator' | 'exit' | 'prop' | 'landmark' | 'npc';
+  kind: 'enter_building' | 'door' | 'stair' | 'elevator' | 'exit' | 'prop' | 'landmark' | 'npc' | 'drop';
   label: string;
   prompt: string;
   buildingId?: EnterableBuildingId;
@@ -112,6 +151,7 @@ interface ActiveInteraction {
   exit?: ExitDoorDef;
   prop?: InteractableProp;
   npc?: NpcDef;
+  drop?: OverworldDropDef;
   buildingFeature?: BuildingFeature;
   landmarkId?: string;
   landmarkMsg?: string;
@@ -135,7 +175,11 @@ export class HustWorldScene extends Phaser.Scene {
   private nightOverlay!: Phaser.GameObjects.Rectangle;
   private lampGlowGfx!: Phaser.GameObjects.Graphics;
   private waterShimmerGfx!: Phaser.GameObjects.Graphics;
+  private rainGfx!: Phaser.GameObjects.Graphics;
   private waterAnimTimer = 0;
+  private weatherTimer = 55;
+  private isRaining = false;
+  private rainSeedOffset = 0;
   private gpsGraphic!: Phaser.GameObjects.Graphics;
   private guardFlashlight!: Phaser.GameObjects.Graphics;
   private interiorDynamicGfx!: Phaser.GameObjects.Graphics;
@@ -181,10 +225,19 @@ export class HustWorldScene extends Phaser.Scene {
   private npcs: NpcWalker[] = [];
   private trafficVehicles: TrafficVehicle[] = [];
   private outdoorStoryNpcs: NpcDef[] = [];
+  private outdoorStoryEntries: OutdoorStoryEntry[] = [];
+  private overworldDrops: OverworldDropDef[] = [];
   private hudSyncTimer = 0;
   private minimapTimer = 0;
   private interiorTransitionLock = false;
   private staminaRegenCooldown = 0;
+  private secretKeyBuffer = '';
+
+  // Quests, Inventory, Story Flags & Easter Eggs
+  private flags: Set<string> = new Set();
+  private items: Set<string> = new Set();
+  private questSteps: Map<string, number> = new Map();
+  private easterEggs: Set<string> = new Set();
 
   // Performance caches & exploration save state
   private lastPromptText: string | null = '__init__';
@@ -281,6 +334,7 @@ export class HustWorldScene extends Phaser.Scene {
     this.buildSpatialGrid();
     this.initAmbientNpcs();
     this.initOutdoorStoryNpcs();
+    this.initOverworldDrops();
 
     this.overworldContainer = this.add.container(0, 0);
     this.interiorContainer = this.add.container(0, 0);
@@ -291,6 +345,9 @@ export class HustWorldScene extends Phaser.Scene {
 
     this.waterShimmerGfx = this.add.graphics().setDepth(9);
     this.overworldContainer.add(this.waterShimmerGfx);
+
+    this.rainGfx = this.add.graphics().setDepth(8580);
+    this.overworldContainer.add(this.rainGfx);
 
     this.gpsGraphic = this.add.graphics().setDepth(45);
     this.overworldContainer.add(this.gpsGraphic);
@@ -364,6 +421,8 @@ export class HustWorldScene extends Phaser.Scene {
       if (this.isUiBlocked()) return;
       if (this.currentInteraction?.kind === 'npc' && this.currentInteraction.npc) {
         this.startDialogue(this.currentInteraction.npc);
+      } else if (this.currentInteraction?.kind === 'drop') {
+        this.handlePrimaryAction();
       } else if (this.currentInteraction?.kind === 'prop' && this.currentInteraction.prop?.kind === 'billiard_table') {
         this.openPoolForProp(this.currentInteraction.prop);
       }
@@ -376,6 +435,18 @@ export class HustWorldScene extends Phaser.Scene {
     });
     kb.on('keydown-I', () => {
       if (!this.isUiBlocked()) this.openActivePlaceInfo();
+    });
+    kb.on('keydown-J', () => {
+      if (!this.isUiBlocked()) this.callbacks?.onOpenJournal();
+    });
+    kb.on('keydown', (event: KeyboardEvent) => {
+      if (this.isUiBlocked()) return;
+      if (/^[0-9]$/.test(event.key)) {
+        this.secretKeyBuffer = (this.secretKeyBuffer + event.key).slice(-4);
+        if (this.secretKeyBuffer === '1956') {
+          this.trigger1956Secret();
+        }
+      }
     });
   }
 
@@ -469,15 +540,70 @@ export class HustWorldScene extends Phaser.Scene {
   private initOutdoorStoryNpcs(): void {
     this.outdoorStoryNpcs = [];
     for (const item of OUTDOOR_NPCS) {
-      const lm = this.mapData.landmarks.find((l) => l.id === item.landmarkId);
-      if (!lm) continue;
-      const [sx, sy] = this.findSafeOverworldPos(lm.x + item.offsetX, lm.y + item.offsetY);
+      let rawX = item.x ?? 0;
+      let rawY = item.y ?? 0;
+      if (item.landmarkId) {
+        const lm = this.mapData.landmarks.find((l) => l.id === item.landmarkId);
+        if (!lm) continue;
+        rawX = lm.x + (item.offsetX ?? 0);
+        rawY = lm.y + (item.offsetY ?? 0);
+      }
+      const [sx, sy] = this.findSafeOverworldPos(rawX, rawY);
       this.outdoorStoryNpcs.push({
         ...item.npc,
         x: sx,
         y: sy,
       });
     }
+  }
+
+  private initOverworldDrops(): void {
+    const specs: Array<Omit<OverworldDropDef, 'x' | 'y'> & { rawX: number; rawY: number }> = [
+      {
+        id: 'drop_the_sv',
+        flag: 'picked_drop_the_sv',
+        label: 'Thẻ Sinh viên rơi (C1)',
+        rawX: 1560,
+        rawY: 860,
+        itemId: 'the_sv_roi',
+        message: '🪪 Nhặt được Thẻ Sinh viên Nguyễn Minh Quân (K70 - EE2)! Mang nộp Phòng CTSV Nhà C1 (Tầng 3) nhé.',
+      },
+      {
+        id: 'drop_fourier',
+        flag: 'picked_drop_fourier',
+        label: 'Tờ Công thức Chuỗi Fourier (D3–D5)',
+        rawX: 2315,
+        rawY: 2005,
+        itemId: 'to_cong_thuc_bay',
+        knowledgeDelta: 2,
+        message: '📄 Nhặt được Tờ Công thức Chuỗi Fourier viết tay cực nét trước D3–D5! (+2 Kiến thức)',
+      },
+      {
+        id: 'drop_phoenix_coin',
+        flag: 'picked_drop_phoenix',
+        label: 'Bí mật Gốc Phượng Sân C1',
+        rawX: 1345,
+        rawY: 765,
+        moneyDelta: 50000,
+        drlDelta: 1,
+        message: '✨ Nhặt được Huy hiệu Kỷ niệm "HUST 1956" & tờ 50.000đ dưới gốc phượng C1! Gợi ý mật mã: 1-9-5-6 (+50.000đ, +1 ĐRL)',
+      },
+    ];
+    this.overworldDrops = specs.map((s) => {
+      const [sx, sy] = this.findSafeOverworldPos(s.rawX, s.rawY);
+      return {
+        id: s.id,
+        flag: s.flag,
+        label: s.label,
+        x: sx,
+        y: sy,
+        itemId: s.itemId,
+        moneyDelta: s.moneyDelta,
+        knowledgeDelta: s.knowledgeDelta,
+        drlDelta: s.drlDelta,
+        message: s.message,
+      };
+    });
   }
 
   // =========================================================================
@@ -799,7 +925,8 @@ export class HustWorldScene extends Phaser.Scene {
       this.overworldDepthObjs.push(spr);
     }
 
-    // Outdoor Story NPCs (Anh Minh SVTN & Cô Ba Trà Đá)
+    // Outdoor Story NPCs (Time-aware + Quest markers!)
+    this.outdoorStoryEntries = [];
     for (const npc of this.outdoorStoryNpcs) {
       const spr = this.add.image(npc.x, npc.y, `npc_${npc.spriteKind}`).setOrigin(0.5, 0.9).setDepth(npc.y);
       const lbl = this.makeSharpText(npc.x, npc.y - 52, `${npc.name} 💬`, {
@@ -811,8 +938,32 @@ export class HustWorldScene extends Phaser.Scene {
       })
         .setOrigin(0.5)
         .setDepth(7000);
+      let questBadge: Phaser.GameObjects.Text | undefined;
+      if (npc.questId) {
+        questBadge = this.makeSharpText(npc.x + lbl.width / 2 + 12, npc.y - 52, '!', {
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#facc15',
+          backgroundColor: '#7f1d1dee',
+          padding: { x: 5, y: 2 },
+        })
+          .setOrigin(0.5)
+          .setDepth(7010);
+        this.overworldDepthObjs.push(questBadge);
+      }
+      this.outdoorStoryEntries.push({ npc, sprite: spr, label: lbl, questBadge });
       this.overworldDepthObjs.push(spr, lbl);
     }
+
+    // Hidden Overworld Collectible Drops
+    for (const drop of this.overworldDrops) {
+      if (this.textures.exists('prop_sparkle_drop')) {
+        const spr = this.add.image(drop.x, drop.y, 'prop_sparkle_drop').setOrigin(0.5, 0.5).setDepth(drop.y);
+        drop.sprite = spr;
+        this.overworldDepthObjs.push(spr);
+      }
+    }
+    this.updateOutdoorNpcVisibility();
 
     // 100% Unified Orthographic 3/4 Buildings!
     for (const b of this.mapData.buildings) {
@@ -999,7 +1150,11 @@ export class HustWorldScene extends Phaser.Scene {
         (obj as Phaser.GameObjects.Image).setVisible(visible);
       }
     }
-    if (!visible) this.proximityTag.setVisible(false);
+    if (visible) {
+      this.updateOutdoorNpcVisibility();
+    } else {
+      this.proximityTag.setVisible(false);
+    }
   }
 
   private strokePath(gfx: Phaser.GameObjects.Graphics, pts: Point2D[]): void {
@@ -1323,6 +1478,7 @@ export class HustWorldScene extends Phaser.Scene {
 
     for (const npc of layout.npcs) {
       const spr = this.add.image(npc.x, npc.y, `npc_${npc.spriteKind}`).setOrigin(0.5, 0.9).setDepth(npc.y);
+      const badge = this.getNpcQuestBadge(npc);
       const lbl = this.makeSharpText(npc.x, npc.y - 50, `${npc.name} 💬`, {
         fontSize: '11px',
         fontStyle: 'bold',
@@ -1333,6 +1489,18 @@ export class HustWorldScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setDepth(5200);
       this.interiorContainer.add([spr, lbl]);
+      if (badge) {
+        const qTag = this.makeSharpText(npc.x + lbl.width / 2 + 12, npc.y - 50, badge.text, {
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: badge.color,
+          backgroundColor: '#7f1d1dee',
+          padding: { x: 5, y: 2 },
+        })
+          .setOrigin(0.5)
+          .setDepth(5210);
+        this.interiorContainer.add(qTag);
+      }
     }
 
     this.interiorDynamicGfx = this.add.graphics().setDepth(4500);
@@ -1537,10 +1705,12 @@ export class HustWorldScene extends Phaser.Scene {
     }
 
     if (this.navigator.location.mode === 'overworld') {
+      this.updateOutdoorNpcVisibility();
       this.updateOverworldMovement(dt);
       this.updateAmbientNpcs(dt);
       this.updateTraffic(dt);
       this.updateOverworldWaterAnim(dt);
+      this.updateRainWeather(dt);
       this.updateNightLighting();
       this.drawGpsGuide();
     } else {
@@ -2024,6 +2194,72 @@ export class HustWorldScene extends Phaser.Scene {
     }
   }
 
+  private getNpcQuestBadge(npc: NpcDef): { text: string; color: string } | null {
+    if (!npc.questId) return null;
+    const step = this.questSteps.get(npc.questId);
+    if (step === 999) return null;
+    if (step === undefined) return { text: '!', color: '#facc15' };
+    return { text: '?', color: '#38bdf8' };
+  }
+
+  private isNpcVisibleNow(npc: NpcDef): boolean {
+    if (!npc.visibleHours) return true;
+    const h = Math.floor(this.gameMinutes / 60) % 24;
+    return isHourInRange(h, npc.visibleHours[0], npc.visibleHours[1]);
+  }
+
+  private updateOutdoorNpcVisibility(): void {
+    const isOver = this.navigator.location.mode === 'overworld';
+    for (const entry of this.outdoorStoryEntries) {
+      const show = isOver && this.isNpcVisibleNow(entry.npc);
+      entry.sprite.setVisible(show);
+      entry.label.setVisible(show);
+      if (entry.questBadge) {
+        const badge = this.getNpcQuestBadge(entry.npc);
+        entry.questBadge.setVisible(show && Boolean(badge));
+        if (badge) {
+          entry.questBadge.setText(badge.text);
+          entry.questBadge.setColor(badge.color);
+        }
+      }
+    }
+    for (const drop of this.overworldDrops) {
+      if (drop.sprite) {
+        drop.sprite.setVisible(isOver && !this.flags.has(drop.flag));
+      }
+    }
+  }
+
+  private updateRainWeather(dt: number): void {
+    this.weatherTimer -= dt;
+    if (this.weatherTimer <= 0) {
+      this.isRaining = !this.isRaining;
+      this.weatherTimer = this.isRaining ? 22 : 140;
+      if (this.isRaining) {
+        this.callbacks?.onToast(
+          '🌦️ Trời Hà Nội chợt đổ cơn mưa rào nhẹ! Bạn có thể ghé Highlands hoặc giảng đường trú mưa.',
+          'info'
+        );
+      } else {
+        this.rainGfx.clear();
+      }
+    }
+    if (!this.isRaining || this.navigator.location.mode !== 'overworld') {
+      this.rainGfx.clear();
+      return;
+    }
+    this.rainSeedOffset = (this.rainSeedOffset + dt * 380) % 2400;
+    const cam = this.cameras.main.worldView;
+    const g = this.rainGfx;
+    g.clear();
+    g.lineStyle(1.4, 0xbae6fd, 0.32);
+    for (let i = 0; i < 68; i++) {
+      const rx = cam.x + ((i * 97 + this.rainSeedOffset * 0.45) % Math.max(200, cam.width));
+      const ry = cam.y + ((i * 61 + this.rainSeedOffset * 1.15) % Math.max(200, cam.height));
+      g.lineBetween(rx, ry, rx - 5, ry + 13);
+    }
+  }
+
   private updateNightLighting(inside = false): void {
     const h = (this.gameMinutes / 60) % 24;
     let alpha = 0;
@@ -2105,6 +2341,7 @@ export class HustWorldScene extends Phaser.Scene {
 
     if (this.navigator.location.mode === 'overworld') {
       for (const npc of this.outdoorStoryNpcs) {
+        if (!this.isNpcVisibleNow(npc)) continue;
         if (Math.hypot(this.playerX - npc.x, this.playerY - npc.y) < 56) {
           found = {
             kind: 'npc',
@@ -2113,6 +2350,21 @@ export class HustWorldScene extends Phaser.Scene {
             npc,
           };
           break;
+        }
+      }
+
+      if (!found) {
+        for (const drop of this.overworldDrops) {
+          if (this.flags.has(drop.flag)) continue;
+          if (Math.hypot(this.playerX - drop.x, this.playerY - drop.y) < 46) {
+            found = {
+              kind: 'drop',
+              label: drop.label,
+              prompt: `✨ [E / Giữ E] Nhặt vật phẩm: ${drop.label}`,
+              drop,
+            };
+            break;
+          }
         }
       }
 
@@ -2298,7 +2550,196 @@ export class HustWorldScene extends Phaser.Scene {
     this.isTalking = false;
   }
 
-  public applyDialogueChoice(choice: DialogueChoice): void {
+  private isConditionMet(cond: {
+    requireFlag?: string;
+    forbidFlag?: string;
+    requireItem?: string;
+    forbidItem?: string;
+    minKnowledge?: number;
+    minMoney?: number;
+    minDrl?: number;
+    minAlert?: number;
+    minHour?: number;
+    maxHour?: number;
+  }): boolean {
+    if (cond.requireFlag && !this.flags.has(cond.requireFlag)) return false;
+    if (cond.forbidFlag && this.flags.has(cond.forbidFlag)) return false;
+    if (cond.requireItem && !this.items.has(cond.requireItem)) return false;
+    if (cond.forbidItem && this.items.has(cond.forbidItem)) return false;
+    if (cond.minKnowledge !== undefined && this.knowledge < cond.minKnowledge) return false;
+    if (cond.minMoney !== undefined && this.money < cond.minMoney) return false;
+    if (cond.minDrl !== undefined && this.drl < cond.minDrl) return false;
+    if (cond.minAlert !== undefined && this.alertStars < cond.minAlert) return false;
+    if (cond.minHour !== undefined || cond.maxHour !== undefined) {
+      const h = Math.floor(this.gameMinutes / 60) % 24;
+      if (!isHourInRange(h, cond.minHour, cond.maxHour)) return false;
+    }
+    return true;
+  }
+
+  public resolveDialogueNode(
+    npc: NpcDef,
+    nodeId: string
+  ): { nodeId: string; text: string; choices: Array<{ choice: DialogueChoice; lockedReason?: string }> } {
+    if (this.tqbQrUnlocked) this.flags.add('tqb_qr_unlocked');
+
+    let curId = nodeId;
+    for (let hop = 0; hop < 4; hop++) {
+      const node = npc.nodes[curId];
+      if (!node?.conditionalRedirects) break;
+      const hit: ConditionalRedirect | undefined = node.conditionalRedirects.find((r) => this.isConditionMet(r));
+      if (!hit || hit.targetNodeId === curId || !npc.nodes[hit.targetNodeId]) break;
+      curId = hit.targetNodeId;
+    }
+
+    const activeNode = npc.nodes[curId] ?? npc.nodes[npc.startNodeId];
+    const resolvedChoices: Array<{ choice: DialogueChoice; lockedReason?: string }> = [];
+    for (const c of activeNode?.choices ?? []) {
+      if (
+        !this.isConditionMet({
+          requireFlag: c.requireFlag,
+          forbidFlag: c.forbidFlag,
+          requireItem: c.requireItem,
+          forbidItem: c.forbidItem,
+          minHour: c.minHour,
+          maxHour: c.maxHour,
+          minAlert: c.minAlert,
+        })
+      ) {
+        continue;
+      }
+      let lockedReason: string | undefined;
+      if (c.minKnowledge !== undefined && this.knowledge < c.minKnowledge && !c.failNextId) {
+        lockedReason = `Cần Kiến thức ≥ ${c.minKnowledge}`;
+      } else if (c.minDrl !== undefined && this.drl < c.minDrl && !c.failNextId) {
+        lockedReason = `Cần ĐRL ≥ ${c.minDrl}`;
+      } else if (c.minMoney !== undefined && this.money < c.minMoney && !c.failNextId) {
+        lockedReason = `Cần ${c.minMoney.toLocaleString('vi-VN')}đ`;
+      }
+      resolvedChoices.push({ choice: c, lockedReason });
+    }
+
+    return {
+      nodeId: activeNode?.id ?? curId,
+      text: activeNode?.text ?? '',
+      choices: resolvedChoices,
+    };
+  }
+
+  private setFlagAndCheckCombos(flag: string): void {
+    this.flags.add(flag);
+    if (flag === 'tqb_qr_unlocked') this.tqbQrUnlocked = true;
+
+    if (
+      !this.flags.has('all_cats_fed') &&
+      this.flags.has('fed_cat_c1') &&
+      this.flags.has('fed_cat_hotien') &&
+      this.flags.has('fed_cat_b9')
+    ) {
+      this.flags.add('all_cats_fed');
+      this.items.delete('ca_kho_meo');
+      this.completeQuest('q_cat_king', true);
+      this.unlockEasterEgg('ee_cat_emperor', true);
+      this.drl += 5;
+      this.stamina = Math.min(this.maxStamina, this.stamina + 20);
+      this.callbacks?.onToast(
+        '🐱👑 HOÀN THÀNH: Đã thu phục đủ 3 Hoàng thượng Mèo HUST! (+5 ĐRL, +20 Thể lực, mở Easter Egg)',
+        'success'
+      );
+    }
+  }
+
+  private startQuest(questId: string, silent = false): void {
+    if (this.questSteps.has(questId)) return;
+    this.questSteps.set(questId, 1);
+    const q = QUESTS.find((item) => item.id === questId);
+    if (q && !silent) {
+      this.callbacks?.onToast(`📋 Nhận nhiệm vụ: ${q.title} [J]`, 'info');
+    }
+  }
+
+  private advanceQuest(questId: string, step: number): void {
+    const cur = this.questSteps.get(questId) ?? 0;
+    if (cur === 999) return;
+    if (step > cur) {
+      this.questSteps.set(questId, step);
+    }
+  }
+
+  private completeQuest(questId: string, silent = false): void {
+    if (this.questSteps.get(questId) === 999) return;
+    this.questSteps.set(questId, 999);
+    const q = QUESTS.find((item) => item.id === questId);
+    if (q && !silent) {
+      this.callbacks?.onToast(`✅ Hoàn thành nhiệm vụ: ${q.title}!`, 'success');
+    }
+  }
+
+  private unlockEasterEgg(eggId: string, silent = false): void {
+    if (this.easterEggs.has(eggId)) return;
+    this.easterEggs.add(eggId);
+    const egg = EASTER_EGGS.find((e) => e.id === eggId);
+    if (egg && !silent) {
+      this.callbacks?.onToast(`⭐ Mở khóa Bí mật: ${egg.icon} ${egg.title}!`, 'success');
+    }
+  }
+
+  private trigger1956Secret(): void {
+    if (this.easterEggs.has('ee_konami_hust')) {
+      this.callbacks?.onToast('🎆 Mật mã thành lập ĐH Bách khoa Hà Nội (15/10/1956) đã kích hoạt trước đó!', 'info');
+      return;
+    }
+    this.money += 195600;
+    this.drl += 3;
+    this.unlockEasterEgg('ee_konami_hust', true);
+    this.callbacks?.onToast(
+      '🎆 MẬT MÃ 1956 KÍCH HOẠT! Kỷ niệm thành lập ĐH Bách khoa Hà Nội (15/10/1956): +195.600đ & +3 ĐRL!',
+      'success'
+    );
+    const ring = this.add.circle(this.playerX, this.playerY - 12, 10, 0xfacc15, 0.55).setDepth(9200);
+    this.tweens.add({
+      targets: ring,
+      radius: 90,
+      alpha: 0,
+      duration: 650,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+    this.emitHudSnapshot();
+    this.saveProgress();
+  }
+
+  public getJournalState(): JournalStateSnapshot {
+    return {
+      flags: Array.from(this.flags),
+      items: Array.from(this.items),
+      questSteps: Object.fromEntries(this.questSteps),
+      easterEggs: Array.from(this.easterEggs),
+      currentHour: Math.floor(this.gameMinutes / 60) % 24,
+    };
+  }
+
+  public applyDialogueChoice(choice: DialogueChoice): { nextNodeId?: string; stayOnSame?: boolean } {
+    if (choice.moneyDelta && choice.moneyDelta < 0 && this.money < -choice.moneyDelta && !choice.failNextId) {
+      this.callbacks?.onToast('Không đủ tiền mặt! Hãy thắng Bi-a Phú Kỳ hoặc làm nhiệm vụ để kiếm thêm nhé.', 'warn');
+      return { stayOnSame: true };
+    }
+
+    if (choice.chance !== undefined && Math.random() >= choice.chance) {
+      if (choice.failMoneyDelta) this.money = Math.max(0, this.money + choice.failMoneyDelta);
+      if (choice.failStaminaDelta) {
+        this.stamina = Phaser.Math.Clamp(this.stamina + choice.failStaminaDelta, 0, this.maxStamina);
+      }
+      if (choice.failAlertDelta) {
+        this.alertStars = Math.min(5, this.alertStars + choice.failAlertDelta);
+      }
+      if (choice.failSetFlag) this.setFlagAndCheckCombos(choice.failSetFlag);
+      if (choice.failToast) this.callbacks?.onToast(choice.failToast, 'warn');
+      this.emitHudSnapshot();
+      this.saveProgress();
+      return { nextNodeId: choice.failNextId };
+    }
+
     if (choice.moneyDelta) this.money = Math.max(0, this.money + choice.moneyDelta);
     if (choice.staminaDelta) {
       this.stamina = Phaser.Math.Clamp(this.stamina + choice.staminaDelta, 0, this.maxStamina);
@@ -2308,18 +2749,48 @@ export class HustWorldScene extends Phaser.Scene {
     if (choice.alertDelta) {
       this.alertStars = Math.min(5, this.alertStars + choice.alertDelta);
     }
+    if (choice.consumeItem) this.items.delete(choice.consumeItem);
+    if (choice.giveItem) this.items.add(choice.giveItem);
+    if (choice.clearFlag) this.flags.delete(choice.clearFlag);
+    if (choice.setFlag) this.setFlagAndCheckCombos(choice.setFlag);
+    if (choice.startQuestId) this.startQuest(choice.startQuestId, Boolean(choice.toastMessage));
+    if (choice.advanceQuest) this.advanceQuest(choice.advanceQuest.id, choice.advanceQuest.step);
+    if (choice.completeQuestId) this.completeQuest(choice.completeQuestId, Boolean(choice.toastMessage));
+    if (choice.unlockEasterEggId) this.unlockEasterEgg(choice.unlockEasterEggId, Boolean(choice.toastMessage));
+
+    if (choice.toastMessage) {
+      this.callbacks?.onToast(choice.toastMessage, choice.toastTone ?? 'info');
+    }
+
     if (choice.action === 'unlock_tqb_qr') {
       this.tqbQrUnlocked = true;
+      this.flags.add('tqb_qr_unlocked');
       this.callbacks?.onToast(
         choice.alertDelta ? 'Lách qua cổng TQB không quét thẻ! (+1★ Kỷ luật)' : 'Đã chào bác bảo vệ & quét mã QR eHUST thành công!',
         choice.alertDelta ? 'warn' : 'success'
       );
+    } else if (choice.action === 'clear_alert') {
+      this.alertStars = 0;
     } else if (choice.action === 'open_map') {
       this.endDialogue();
       this.callbacks?.onOpenFullMap();
+    } else if (choice.action === 'open_journal') {
+      this.endDialogue();
+      this.callbacks?.onOpenJournal();
+    } else if (choice.action === 'fast_travel' && choice.travelTarget) {
+      const target = choice.travelTarget;
+      this.endDialogue();
+      this.fastTravelTo(target.x, target.y, target.label);
+    }
+
+    if (this.navigator.location.mode === 'overworld') {
+      this.updateOutdoorNpcVisibility();
+    } else {
+      this.rebuildInteriorGraphics();
     }
     this.emitHudSnapshot();
     this.saveProgress();
+    return { nextNodeId: choice.nextId };
   }
 
   private loadProgress(): void {
@@ -2331,16 +2802,39 @@ export class HustWorldScene extends Phaser.Scene {
         stamina: number;
         knowledge: number;
         drl: number;
+        alertStars: number;
         tqbQrUnlocked: boolean;
         visited: string[];
+        flags: string[];
+        items: string[];
+        questSteps: Record<string, number>;
+        easterEggs: string[];
       }>;
       if (typeof saved.money === 'number') this.money = Math.max(0, saved.money);
       if (typeof saved.stamina === 'number') this.stamina = Phaser.Math.Clamp(saved.stamina, 10, this.maxStamina);
       if (typeof saved.knowledge === 'number') this.knowledge = Math.max(0, saved.knowledge);
       if (typeof saved.drl === 'number') this.drl = Math.max(0, saved.drl);
-      if (typeof saved.tqbQrUnlocked === 'boolean') this.tqbQrUnlocked = saved.tqbQrUnlocked;
+      if (typeof saved.alertStars === 'number') this.alertStars = Phaser.Math.Clamp(saved.alertStars, 0, 5);
+      if (typeof saved.tqbQrUnlocked === 'boolean') {
+        this.tqbQrUnlocked = saved.tqbQrUnlocked;
+        if (saved.tqbQrUnlocked) this.flags.add('tqb_qr_unlocked');
+      }
       if (Array.isArray(saved.visited)) {
         this.visitedBuildings = new Set(saved.visited.filter((v): v is string => typeof v === 'string'));
+      }
+      if (Array.isArray(saved.flags)) {
+        this.flags = new Set(saved.flags.filter((v): v is string => typeof v === 'string'));
+      }
+      if (Array.isArray(saved.items)) {
+        this.items = new Set(saved.items.filter((v): v is string => typeof v === 'string'));
+      }
+      if (saved.questSteps && typeof saved.questSteps === 'object') {
+        this.questSteps = new Map(
+          Object.entries(saved.questSteps).filter((e): e is [string, number] => typeof e[1] === 'number')
+        );
+      }
+      if (Array.isArray(saved.easterEggs)) {
+        this.easterEggs = new Set(saved.easterEggs.filter((v): v is string => typeof v === 'string'));
       }
     } catch {
       // Ignore corrupted localStorage payloads
@@ -2356,8 +2850,13 @@ export class HustWorldScene extends Phaser.Scene {
           stamina: Math.round(this.stamina),
           knowledge: this.knowledge,
           drl: this.drl,
+          alertStars: this.alertStars,
           tqbQrUnlocked: this.tqbQrUnlocked,
           visited: Array.from(this.visitedBuildings),
+          flags: Array.from(this.flags),
+          items: Array.from(this.items),
+          questSteps: Object.fromEntries(this.questSteps),
+          easterEggs: Array.from(this.easterEggs),
         })
       );
     } catch {
@@ -2418,6 +2917,21 @@ export class HustWorldScene extends Phaser.Scene {
       return;
     }
 
+    if (act.kind === 'drop' && act.drop) {
+      const d = act.drop;
+      if (this.flags.has(d.flag)) return;
+      this.flags.add(d.flag);
+      if (d.itemId) this.items.add(d.itemId);
+      if (d.moneyDelta) this.money += d.moneyDelta;
+      if (d.knowledgeDelta) this.knowledge += d.knowledgeDelta;
+      if (d.drlDelta) this.drl += d.drlDelta;
+      this.updateOutdoorNpcVisibility();
+      this.callbacks?.onToast(d.message, 'success');
+      this.emitHudSnapshot();
+      this.saveProgress();
+      return;
+    }
+
     if (act.kind === 'prop' && act.prop) {
       if (act.prop.kind === 'billiard_table') {
         this.openPoolForProp(act.prop);
@@ -2425,6 +2939,10 @@ export class HustWorldScene extends Phaser.Scene {
       }
       if (act.prop.requiresQrGate && !this.tqbQrUnlocked) {
         this.callbacks?.onOpenQrGate();
+        return;
+      }
+      if (act.prop.onceFlag && this.flags.has(act.prop.onceFlag)) {
+        this.callbacks?.onToast(`Bạn đã thu thập bí mật tại ${act.prop.label} rồi!`, 'info');
         return;
       }
       if (act.prop.moneyDelta && act.prop.moneyDelta < 0 && this.money < -act.prop.moneyDelta) {
@@ -2443,7 +2961,11 @@ export class HustWorldScene extends Phaser.Scene {
       if (act.prop.drlDelta) {
         this.drl += act.prop.drlDelta;
       }
-      this.callbacks?.onToast(act.prop.message, 'info');
+      if (act.prop.setFlag) this.setFlagAndCheckCombos(act.prop.setFlag);
+      if (act.prop.giveItem) this.items.add(act.prop.giveItem);
+      if (act.prop.advanceQuest) this.advanceQuest(act.prop.advanceQuest.id, act.prop.advanceQuest.step);
+      if (act.prop.unlockEasterEggId) this.unlockEasterEgg(act.prop.unlockEasterEggId, true);
+      this.callbacks?.onToast(act.prop.message, act.prop.giveItem ? 'success' : 'info');
       this.emitHudSnapshot();
       this.saveProgress();
       return;
@@ -2466,6 +2988,12 @@ export class HustWorldScene extends Phaser.Scene {
     if (act?.kind === 'landmark' && act.landmarkId) {
       const lm = this.mapData.landmarks.find((l) => l.id === act.landmarkId);
       if (lm) {
+        if (lm.id === 'gate_parabol' && !this.easterEggs.has('ee_parabol_photo')) {
+          this.drl += 2;
+          this.unlockEasterEgg('ee_parabol_photo');
+          this.emitHudSnapshot();
+          this.saveProgress();
+        }
         this.callbacks?.onOpenPlaceInfo(getPlaceInfoForLandmark(lm));
         return;
       }
@@ -2577,8 +3105,19 @@ export class HustWorldScene extends Phaser.Scene {
           this.alertStars = Math.min(5, this.alertStars + 1);
           this.callbacks?.onToast('Đèn pin bảo vệ rọi trúng khi chui qua lỗ hổng song sắt B9! (+1★ Kỷ luật)', 'warn');
           this.emitHudSnapshot();
+          this.saveProgress();
         } else {
-          this.callbacks?.onToast('Lách qua lỗ hổng song sắt KTX B9 thành công (đúng lúc bảo vệ quay đèn đi)!', 'success');
+          this.setFlagAndCheckCombos('sneaked_b9_night');
+          this.unlockEasterEgg('ee_b9_ninja', true);
+          if (this.questSteps.get('q_night_b9_stealth') === 2 || this.items.has('banh_mi_dem')) {
+            this.advanceQuest('q_night_b9_stealth', 3);
+          }
+          this.callbacks?.onToast(
+            '🥷 Lách qua lỗ hổng song sắt KTX B9 thành công (mở khóa Easter Egg Ninja 23h15)!',
+            'success'
+          );
+          this.emitHudSnapshot();
+          this.saveProgress();
         }
       } else {
         this.callbacks?.onToast('Đã chui qua khe song sắt KTX B9! (Ban đêm 23h cần canh đèn pin bảo vệ)', 'info');
@@ -2793,6 +3332,7 @@ export class HustWorldScene extends Phaser.Scene {
 
   public unlockTqbQrGate(): void {
     this.tqbQrUnlocked = true;
+    this.flags.add('tqb_qr_unlocked');
     this.callbacks?.onToast('Đã chào bác bảo vệ & quét mã QR eHUST thành công! Cổng Thư viện TQB đã mở.', 'success');
     this.emitHudSnapshot();
     this.saveProgress();
@@ -2846,9 +3386,15 @@ export class HustWorldScene extends Phaser.Scene {
       const reward = isStakesFloor ? 100000 : 50000;
       this.money += reward;
       this.drl = Math.min(100, this.drl + (isStakesFloor ? 0 : 1));
+      if (isStakesFloor) {
+        this.setFlagAndCheckCombos('helped_phuky_debt');
+        this.completeQuest('q_phuky_debt', true);
+        this.unlockEasterEgg('ee_phuky_shark', true);
+        this.drl = Math.min(100, this.drl + 3);
+      }
       this.callbacks?.onToast(
         isStakesFloor
-          ? `🎱 Thắng kèo Tầng 2 Phú Kỳ! Nhận +${reward.toLocaleString('vi-VN')}đ.`
+          ? `🎱 Thắng kèo Tầng 2 Phú Kỳ! Nhận +${reward.toLocaleString('vi-VN')}đ, +3 ĐRL & giải cứu bạn phòng!`
           : `🎱 Thắng bạn cùng phòng! Nhận +${reward.toLocaleString('vi-VN')}đ tiền cà phê (+1 ĐRL).`,
         'success'
       );
@@ -2882,6 +3428,20 @@ export class HustWorldScene extends Phaser.Scene {
     const wx = this.navigator.location.mode === 'overworld' ? this.playerX : this.overworldSavedPos[0];
     const wy = this.navigator.location.mode === 'overworld' ? this.playerY : this.overworldSavedPos[1];
 
+    let questsCompleted = 0;
+    let activeQuestTitle: string | null = null;
+    let activeQuestStepText: string | null = null;
+    for (const q of QUESTS) {
+      const st = this.questSteps.get(q.id);
+      if (st === 999) {
+        questsCompleted++;
+      } else if (st !== undefined && !activeQuestTitle) {
+        activeQuestTitle = q.title;
+        const stepObj = q.steps.find((s) => s.step === st) ?? q.steps[0];
+        activeQuestStepText = stepObj ? `Bước ${stepObj.step}/${q.steps.length}: ${stepObj.text}` : null;
+      }
+    }
+
     this.callbacks?.onStateChange({
       mode: this.navigator.location.mode,
       buildingId: this.navigator.location.buildingId,
@@ -2907,6 +3467,13 @@ export class HustWorldScene extends Phaser.Scene {
       elevators: cabins.map((c) => ({ ...c })),
       visitedCount: this.visitedBuildings.size,
       totalBuildings: this.totalEnterableBuildings,
+      questsCompleted,
+      questsTotal: QUESTS.length,
+      easterEggsFound: this.easterEggs.size,
+      easterEggsTotal: EASTER_EGGS.length,
+      activeQuestTitle,
+      activeQuestStepText,
+      isRaining: this.isRaining,
     });
   }
 

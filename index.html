@@ -58,6 +58,11 @@
         <span><span class="label">Kiến thức</span> <strong id="hud-knowledge" class="hud-know">12</strong></span>
         <span><span class="label">ĐRL</span> <strong id="hud-drl" class="hud-drl">70</strong></span>
       </div>
+      <button type="button" id="btn-open-journal" class="journal-trigger-btn" title="Mở Sổ Tay Nhiệm Vụ, Easter Eggs & Ba lô [J]">
+        <span id="hud-quest-summary">📋 Nhiệm vụ 0/7 • ⭐ Bí mật 0/8</span>
+        <kbd>J</kbd>
+      </button>
+      <div id="hud-active-quest" class="hud-quest-line" hidden></div>
       <div class="time-presets">
         <button type="button" data-time-preset="07:05" title="Giờ cao điểm đi học">07:05 Cao điểm</button>
         <button type="button" data-time-preset="11:35" title="Giờ cao điểm tan tầm">11:35 Trưa</button>
@@ -98,6 +103,7 @@
         <span><b>Giữ Q</b> Xuống tầng</span>
         <span><b>C</b> Trèo hàng rào / Lách khe B9</span>
         <span><b>I</b> Ảnh &amp; Thông tin</span>
+        <span><b>J</b> Sổ tay Nhiệm vụ</span>
         <span><b>M</b> HUSTMap (Zoom trên bản đồ)</span>
       </div>
     </div>
@@ -304,6 +310,27 @@
             <button type="button" id="pool-shoot-btn" class="btn-primary">🎱 Đánh cơ!</button>
           </div>
         </div>
+      </div>
+    </dialog>
+
+    <!-- Modal 6: Quest Journal, Easter Eggs & Backpack [J] -->
+    <dialog id="journal-dialog" closedby="any" aria-labelledby="journal-title">
+      <div class="dlg-header">
+        <div class="place-header-left">
+          <span class="place-badge">📋 Sổ Tay Tân Sinh Viên K71</span>
+          <h1 id="journal-title">Nhiệm vụ, Easter Eggs &amp; Ba lô</h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="btn-close" autofocus>Đóng [Esc]</button>
+        </form>
+      </div>
+      <div class="journal-body">
+        <div class="journal-tabs" role="tablist">
+          <button type="button" class="journal-tab is-active" data-journal-tab="quests">📋 Nhiệm vụ</button>
+          <button type="button" class="journal-tab" data-journal-tab="eggs">⭐ Easter Eggs &amp; Bí mật</button>
+          <button type="button" class="journal-tab" data-journal-tab="items">🎒 Ba lô Vật phẩm</button>
+        </div>
+        <div id="journal-content" class="journal-content"></div>
       </div>
     </dialog>
 
