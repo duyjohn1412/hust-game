@@ -197,6 +197,26 @@ export const QUESTS: QuestDef[] = [
       },
     ],
   },
+  {
+    id: 'q_exam_season',
+    title: 'Kỳ Thi Học Kỳ I — Săn Học Bổng Bách Khoa',
+    category: 'main',
+    giver: 'Hội đồng Thi HUST (Cổng Kỳ Thi [K])',
+    summary: 'Hoàn thành 4 học phần đại cương kinh điển: Giải tích 1, Đại số Tuyến tính, Tin học Đại cương & Vật lý Đại cương 1 để xét CPA và nhận Học bổng!',
+    rewardText: 'CPA ≥ 3.6: Học bổng +600.000đ & +10 ĐRL (hoặc 200k–400k theo mức CPA)',
+    steps: [
+      {
+        step: 1,
+        text: 'Mở Cổng Kỳ Thi [K] (hoặc tới D3–D5, Nhà B1, C10 gặp giảng viên) để dự thi đủ 4 môn học phần.',
+        gps: { name: 'Giảng đường D3 – D5 (Phòng thi)', x: 2380, y: 1982 },
+      },
+      {
+        step: 2,
+        text: 'Đạt điểm qua môn tất cả 4 học phần (≥ D+) để hoàn tất Học kỳ I và tự động nhận Học bổng Khuyến khích học tập.',
+        gps: { name: 'Nhà B1 (SoICT — Thi IT1110)', x: 3405, y: 2197 },
+      },
+    ],
+  },
 ];
 
 export const EASTER_EGGS: EasterEggDef[] = [
@@ -263,6 +283,14 @@ export const EASTER_EGGS: EasterEggDef[] = [
     hint: 'Năm thành lập Trường ĐH Bách khoa Hà Nội là gì? Hãy gõ 4 phím số đó khi đang dạo bước ngoài trời (hoặc hỏi Anh Lâm bên Hồ Tiền)!',
     story: 'Ngày 15/10/1956 — Trường Đại học Bách khoa Hà Nội chính thức thành lập. Một phần quà bí mật dành cho sinh viên nhớ cội nguồn!',
     rewardText: '+195.600đ • +3 ĐRL • Pháo hoa',
+  },
+  {
+    id: 'ee_cpa_40',
+    icon: '🎓',
+    title: 'Thủ Khoa Tuyệt Đối CPA 4.0',
+    hint: 'Đạt điểm A hoặc A+ (4.0) ở cả 4 học phần Kỳ I trong Cổng Kỳ Thi [K].',
+    story: 'Bảng điểm toàn A / A+ trên hệ thống QLĐT — niềm mơ ước tối thượng của mọi sinh viên K71 Bách khoa!',
+    rewardText: 'CPA 4.00 • Danh hiệu Thủ khoa Kỳ I',
   },
 ];
 

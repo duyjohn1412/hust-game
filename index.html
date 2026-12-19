@@ -14,18 +14,23 @@
   <body>
     <div id="game-root"></div>
 
-    <!-- Top-Left: GTA Minimap (Zoom ONLY in Minimap / HUSTMap!) -->
-    <aside class="hud-panel minimap-wrap" id="minimap-box" title="Cuộn chuột hoặc bấm +/− để zoom bản đồ nhỏ • Bấm [M] mở HUSTMap lớn">
+    <!-- Top-Left: GTA Minimap (Toggleable with [N] or ✕; Zoom in Minimap / HUSTMap) -->
+    <aside class="hud-panel minimap-wrap" id="minimap-box" title="Cuộn chuột hoặc +/− để zoom • [N] Ẩn/hiện bản đồ • [M] Mở HUSTMap">
       <div class="minimap-head">
         <span id="minimap-label">HUSTMap [M]</span>
         <div class="minimap-head-actions">
           <button type="button" id="minimap-zoom-out" class="mini-zoom-btn" title="Thu nhỏ Minimap (−)">−</button>
           <button type="button" id="minimap-zoom-in" class="mini-zoom-btn" title="Phóng to Minimap (+)">+</button>
-          <button type="button" id="btn-open-map" class="mini-btn">Mở rộng</button>
+          <button type="button" id="btn-open-map" class="mini-btn" title="Mở HUSTMap toàn khu [M]">Mở</button>
+          <button type="button" id="btn-toggle-minimap" class="mini-zoom-btn mini-close-btn" title="Ẩn bản đồ cho thoáng màn hình [N]" aria-label="Ẩn Minimap">✕</button>
         </div>
       </div>
       <canvas id="minimap-canvas" width="232" height="170"></canvas>
     </aside>
+    <button type="button" id="minimap-collapsed-pill" class="hud-panel minimap-collapsed-pill" hidden title="Hiện lại Minimap [N] hoặc bấm chuột phải để mở HUSTMap [M]">
+      <span>🗺️ Bản đồ</span>
+      <kbd>N</kbd>
+    </button>
 
     <!-- Top-Center: Active Zone / Floor Banner + GTA Story Objective Strip + Live Event Pill -->
     <div class="location-banner" id="location-banner">
@@ -44,49 +49,54 @@
       <p id="mission-banner-sub">+100.000đ • Mở khóa Xe đạp [F]</p>
     </div>
 
-    <!-- Top-Right: Money, Stamina, Clock & Time Presets -->
+    <!-- Top-Right: Streamlined Status HUD (Money, Stamina, Stats, CPA, Apps) -->
     <aside class="hud-panel status-wrap">
-      <div class="status-row">
-        <span class="label">Giờ game</span>
-        <strong id="hud-clock">08:15 • Buổi sáng</strong>
-        <span id="hud-rush" class="rush-badge" hidden>Giờ cao điểm</span>
+      <div class="status-row status-clock-row">
+        <strong id="hud-clock" class="hud-clock-text">08:15 • Buổi sáng</strong>
+        <span id="hud-rush" class="rush-badge" hidden>Cao điểm</span>
+        <div class="hud-quick-toggles">
+          <button type="button" id="btn-toggle-timebar" class="mini-zoom-btn" title="Bật/tắt chọn nhanh khung giờ thi &amp; cao điểm">⏱</button>
+          <button type="button" id="btn-toggle-zen" class="mini-zoom-btn" title="Chế độ Thoáng màn hình [V]">👁</button>
+        </div>
       </div>
-      <div class="status-row">
-        <span class="label">Tiền</span>
+      <div class="status-row status-split">
         <strong id="hud-money" class="money">1.500.000đ</strong>
+        <strong id="hud-stars" class="hud-stars-ok">An toàn</strong>
       </div>
-      <div class="status-row">
+      <div class="status-row status-stamina-row">
         <span class="label">Thể lực</span>
         <div class="stamina-track">
           <div id="hud-stamina-bar" class="stamina-fill"></div>
         </div>
         <span id="hud-stamina-text" class="stamina-num">100/100</span>
       </div>
-      <div class="status-row">
-        <span class="label">Kỷ luật</span>
-        <strong id="hud-stars" class="hud-stars-ok">An toàn</strong>
-      </div>
-      <div class="status-row status-split">
-        <span><span class="label">Kiến thức</span> <strong id="hud-knowledge" class="hud-know">12</strong></span>
-        <span><span class="label">ĐRL</span> <strong id="hud-drl" class="hud-drl">70</strong></span>
+      <div class="status-row status-triple">
+        <span title="Kiến thức tích lũy">📚 <strong id="hud-knowledge" class="hud-know">12</strong></span>
+        <span title="Điểm Rèn Luyện">🏅 <strong id="hud-drl" class="hud-drl">70</strong></span>
+        <button type="button" id="hud-cpa-btn" class="hud-cpa-chip" title="Xem bảng điểm CPA &amp; Phòng Thi [K]">
+          🎓 CPA <strong id="hud-cpa">0.00</strong>
+        </button>
       </div>
       <div class="status-row status-vehicle-row">
-        <span class="label">Di chuyển</span>
         <button type="button" id="hud-vehicle-btn" class="vehicle-pill-btn" title="Nhấn [F] lên/xuống Xe đạp hoặc Wave Đỏ • [H] Còi xe">🚶 Đi bộ [F]</button>
       </div>
-      <div class="hud-app-row">
-        <button type="button" id="btn-open-journal" class="journal-trigger-btn" title="Mở Sổ Tay Nhiệm Vụ, Easter Eggs & Ba lô [J]">
-          <span id="hud-quest-summary">📋 0/7 • ⭐ 0/8</span>
+      <div class="hud-app-row hud-app-row-3">
+        <button type="button" id="btn-open-journal" class="journal-trigger-btn" title="Sổ Tay Nhiệm Vụ, Easter Eggs &amp; Ba lô [J]">
+          <span id="hud-quest-summary">📋 0/8 • ⭐ 0/9</span>
           <kbd>J</kbd>
         </button>
-        <button type="button" id="btn-open-phone" class="phone-trigger-btn" title="Mở Điện thoại eHUST: Tin nhắn, Ship Đồ kiếm tiền, Cửa hàng Xe & Radio [P]">
+        <button type="button" id="btn-open-phone" class="phone-trigger-btn" title="Điện thoại eHUST: Tin nhắn, Ship Đồ, Xe &amp; Radio [P]">
           <span>📱 eHUST</span>
           <span id="phone-unread-dot" class="phone-unread-dot" hidden></span>
           <kbd>P</kbd>
         </button>
+        <button type="button" id="btn-open-exam" class="exam-trigger-btn" title="Phòng Thi Học Phần &amp; Học Bổng Bách Khoa [K]">
+          <span>📝 Thi</span>
+          <kbd>K</kbd>
+        </button>
       </div>
       <div id="hud-active-quest" class="hud-quest-line" hidden></div>
-      <div class="time-presets">
+      <div id="time-presets-bar" class="time-presets" hidden>
         <button type="button" data-time-preset="07:05" title="Giờ cao điểm đi học">07:05 Cao điểm</button>
         <button type="button" data-time-preset="11:35" title="Giờ cao điểm tan tầm">11:35 Trưa</button>
         <button type="button" data-time-preset="23:15" title="Giờ đóng cổng KTX B9">23:15 Đêm B9</button>
@@ -120,17 +130,15 @@
       <div id="toast-box" class="toast-box" hidden></div>
       <div id="prompt-bar" class="prompt-bar" hidden></div>
       <div class="controls-bar">
-        <span><b>WASD</b> Đi bộ</span>
-        <span><b>Shift</b> Chạy vừa</span>
-        <span><b>E</b> Nói chuyện / <b>Giữ E</b> Vào nhà &amp; Thang máy</span>
-        <span><b>Giữ Q</b> Xuống tầng</span>
-        <span><b>C</b> Trèo hàng rào / Lách khe B9</span>
-        <span><b>I</b> Ảnh &amp; Thông tin</span>
-        <span><b>F</b> Xe đạp/Wave Đỏ</span>
-        <span><b>H</b> Còi xe</span>
-        <span><b>J</b> Nhiệm vụ</span>
-        <span><b>P</b> Điện thoại eHUST</span>
-        <span><b>M</b> HUSTMap</span>
+        <span><b>WASD</b>/<b>Shift</b> Đi/Chạy</span>
+        <span><b>E</b> Nói • <b>Giữ E</b> Vào • <b>Giữ Q</b> Xuống</span>
+        <span><b>C</b> Trèo rào</span>
+        <span><b>F</b>/<b>H</b> Xe/Còi</span>
+        <span><b>I</b> Info</span>
+        <span><b>K</b> Phòng Thi</span>
+        <span><b>J</b>/<b>P</b> Sổ/eHUST</span>
+        <span><b>N</b>/<b>M</b> Map</span>
+        <span><b>V</b> Thoáng</span>
       </div>
     </div>
 
@@ -380,6 +388,20 @@
         </div>
         <div id="phone-content" class="phone-content"></div>
       </div>
+    </dialog>
+
+    <!-- Modal 8: HUST Exam Season & CPA Transcript [K] -->
+    <dialog id="exam-dialog" closedby="any" aria-labelledby="exam-title">
+      <div class="dlg-header">
+        <div class="place-header-left">
+          <span class="place-badge">📝 Kỳ Thi Học Phần ĐHBK Hà Nội</span>
+          <h1 id="exam-title">Phòng Thi &amp; Bảng Điểm CPA [K]</h1>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="btn-close" autofocus>Đóng [Esc]</button>
+        </form>
+      </div>
+      <div id="exam-body" class="exam-body"></div>
     </dialog>
 
     <script type="module" src="/src/main.ts"></script>

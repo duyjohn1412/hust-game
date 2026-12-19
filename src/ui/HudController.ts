@@ -1,10 +1,11 @@
+import { EXAM_COURSES, getCourseById } from '../data/exams';
 import { getBuildingInterior } from '../data/interiors';
 import { getPlaceInfoForBuilding } from '../data/placeInfo';
 import { EASTER_EGGS, GAME_ITEMS, QUESTS } from '../data/quests';
 import { DELIVERY_JOBS, SHOP_UPGRADES, STORY_CHAPTERS } from '../data/story';
 import { PoolGameController, PoolMatchConfig } from '../minigames/PoolGame';
 import { GameSnapshot, HustWorldScene } from '../scenes/HustWorldScene';
-import { BuildingFeature, DialogueChoice, ElevatorCabinState, NpcDef, PlaceInfoEntry } from '../types/map';
+import { BuildingFeature, DialogueChoice, ElevatorCabinState, ExamCourseId, NpcDef, PlaceInfoEntry } from '../types/map';
 
 interface DirectoryEntry {
   name: string;
@@ -29,6 +30,8 @@ function normalizeSearch(s: string): string {
 export class HudController {
   private scene!: HustWorldScene;
 
+  private minimapBox = document.getElementById('minimap-box') as HTMLElement;
+  private minimapCollapsedPill = document.getElementById('minimap-collapsed-pill') as HTMLButtonElement;
   private minimapCanvas = document.getElementById('minimap-canvas') as HTMLCanvasElement;
   private minimapLabel = document.getElementById('minimap-label') as HTMLElement;
   private clockText = document.getElementById('hud-clock') as HTMLElement;
@@ -39,6 +42,8 @@ export class HudController {
   private starsText = document.getElementById('hud-stars') as HTMLElement;
   private knowledgeText = document.getElementById('hud-knowledge') as HTMLElement;
   private drlText = document.getElementById('hud-drl') as HTMLElement;
+  private cpaText = document.getElementById('hud-cpa') as HTMLElement;
+  private timePresetsBar = document.getElementById('time-presets-bar') as HTMLElement;
   private locationBanner = document.getElementById('location-banner') as HTMLElement;
   private promptBar = document.getElementById('prompt-bar') as HTMLElement;
   private toastEl = document.getElementById('toast-box') as HTMLElement;
@@ -127,6 +132,30 @@ export class HudController {
   private missionBannerSub = document.getElementById('mission-banner-sub') as HTMLElement;
   private missionBannerTimer: number | null = null;
   private activePhoneTab: 'sms' | 'delivery' | 'shop' | 'radio' = 'sms';
+
+  // Exam Hall [K]
+  private examDialog = document.getElementById('exam-dialog') as HTMLDialogElement;
+  private examBody = document.getElementById('exam-body') as HTMLElement;
+  private examTimerInterval: number | null = null;
+  private activeExam: {
+    courseId: ExamCourseId;
+    questionIndex: number;
+    correctCount: number;
+    secondsLeft: number;
+    fiftyUsed: boolean;
+    cheatUsed: boolean;
+    caughtCheating: boolean;
+    answered: boolean;
+    selectedIdx: number | null;
+    eliminatedIndices: number[];
+    feedbackText: string | null;
+    finishedResult?: {
+      grade: { letter: string; point: number; passed: boolean };
+      cpaAfter: number;
+      scholarshipAward: number;
+      scholarshipName?: string;
+    };
+  } | null = null;
 
   private poolDialog = document.getElementById('pool-dialog') as HTMLDialogElement;
   private poolTitle = document.getElementById('pool-title') as HTMLElement;
@@ -252,6 +281,13 @@ export class HudController {
 
   private bindEvents(): void {
     document.getElementById('minimap-box')?.addEventListener('click', () => this.openFullMap());
+    document.getElementById('btn-toggle-minimap')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.scene.toggleMinimapVisible();
+    });
+    this.minimapCollapsedPill?.addEventListener('click', () => {
+      this.scene.toggleMinimapVisible();
+    });
     document.getElementById('btn-open-map')?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.openFullMap();
@@ -395,6 +431,20 @@ export class HudController {
     this.storyBar?.addEventListener('click', () => {
       this.scene.setStoryGps();
     });
+    document.getElementById('btn-open-exam')?.addEventListener('click', () => {
+      this.openExamModal();
+    });
+    document.getElementById('hud-cpa-btn')?.addEventListener('click', () => {
+      this.openExamModal();
+    });
+    document.getElementById('btn-toggle-timebar')?.addEventListener('click', () => {
+      if (this.timePresetsBar) {
+        this.timePresetsBar.hidden = !this.timePresetsBar.hidden;
+      }
+    });
+    document.getElementById('btn-toggle-zen')?.addEventListener('click', () => {
+      this.scene.toggleZenHud();
+    });
 
     // Dialogue controls
     this.dlgCloseBtn.addEventListener('click', () => this.closeDialogue());
@@ -436,7 +486,7 @@ export class HudController {
     });
 
     // Ensure returnValue reset and light-dismiss fallback for browsers without closedby="any"
-    for (const dlg of [this.mapDialog, this.elevatorDialog, this.qrDialog, this.placeInfoDialog, this.poolDialog, this.journalDialog, this.phoneDialog]) {
+    for (const dlg of [this.mapDialog, this.elevatorDialog, this.qrDialog, this.placeInfoDialog, this.poolDialog, this.journalDialog, this.phoneDialog, this.examDialog]) {
       dlg.addEventListener('close', () => {
         if (dlg === this.elevatorDialog && this.activeCabinId) {
           this.scene.stepOutOfElevator(this.activeCabinId);
@@ -445,6 +495,10 @@ export class HudController {
         if (dlg === this.poolDialog && this.poolGame) {
           this.poolGame.destroy();
           this.poolGame = null;
+        }
+        if (dlg === this.examDialog) {
+          this.stopExamTimer();
+          this.activeExam = null;
         }
         dlg.returnValue = '';
       });
@@ -455,7 +509,7 @@ export class HudController {
         const r = dialog.getBoundingClientRect();
         return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
       };
-      for (const dialog of [this.mapDialog, this.qrDialog, this.placeInfoDialog, this.poolDialog, this.journalDialog, this.phoneDialog]) {
+      for (const dialog of [this.mapDialog, this.qrDialog, this.placeInfoDialog, this.poolDialog, this.journalDialog, this.phoneDialog, this.examDialog]) {
         let pressedOutside = false;
         dialog.addEventListener('pointerdown', (e) => {
           pressedOutside = outside(e, dialog);
@@ -553,6 +607,15 @@ export class HudController {
 
     this.knowledgeText.textContent = String(snap.knowledge);
     this.drlText.textContent = String(snap.drl);
+    if (this.cpaText) {
+      this.cpaText.textContent = snap.cpa.toFixed(2);
+    }
+
+    if (this.minimapBox && this.minimapCollapsedPill) {
+      this.minimapBox.hidden = !snap.minimapVisible;
+      this.minimapCollapsedPill.hidden = snap.minimapVisible;
+    }
+    document.body.classList.toggle('zen-hud', snap.zenHud);
 
     this.hudQuestSummary.textContent = `📋 ${snap.questsCompleted}/${snap.questsTotal} ⭐ ${snap.easterEggsFound}/${snap.easterEggsTotal}`;
     if (snap.activeQuestTitle && snap.activeQuestStepText) {
@@ -1029,6 +1092,395 @@ export class HudController {
     row3.append(rainBtn);
 
     this.phoneContent.append(row1, row2, row3);
+  }
+
+  public openExamModal(directCourseId?: ExamCourseId): void {
+    if (!this.examDialog.open) {
+      this.activeExam = null;
+      this.stopExamTimer();
+      this.examDialog.showModal();
+    }
+    if (directCourseId) {
+      const state = this.scene.getExamState();
+      const rec = state.records[directCourseId];
+      if (rec && rec.gradePoint >= 4.0) {
+        this.showToast(`Môn ${directCourseId} đã đạt tối đa A+ (4.0) rồi!`, 'success');
+        this.renderExamBody();
+        return;
+      }
+      this.startExamForCourse(directCourseId);
+      return;
+    }
+    this.renderExamBody();
+  }
+
+  private stopExamTimer(): void {
+    if (this.examTimerInterval !== null) {
+      window.clearInterval(this.examTimerInterval);
+      this.examTimerInterval = null;
+    }
+  }
+
+  private startExamForCourse(courseId: ExamCourseId): void {
+    const res = this.scene.payExamFeeIfNeeded(courseId);
+    if (!res.ok) {
+      this.renderExamBody();
+      return;
+    }
+    this.stopExamTimer();
+    const totalSeconds = 55 + res.bonusSeconds;
+    this.activeExam = {
+      courseId,
+      questionIndex: 0,
+      correctCount: 0,
+      secondsLeft: totalSeconds,
+      fiftyUsed: false,
+      cheatUsed: false,
+      caughtCheating: false,
+      answered: false,
+      selectedIdx: null,
+      eliminatedIndices: [],
+      feedbackText: res.bonusSeconds > 0 ? `💡 Nhận được +${res.bonusSeconds} giây cộng thêm từ chuẩn bị bài & dụng cụ!` : null,
+    };
+
+    this.examTimerInterval = window.setInterval(() => {
+      if (!this.activeExam || this.activeExam.finishedResult || !this.examDialog.open) {
+        this.stopExamTimer();
+        return;
+      }
+      this.activeExam.secondsLeft = Math.max(0, this.activeExam.secondsLeft - 1);
+      const timerEl = document.getElementById('exam-timer-pill');
+      if (timerEl) {
+        timerEl.textContent = `⏱ ${this.activeExam.secondsLeft}s`;
+        timerEl.classList.toggle('is-low', this.activeExam.secondsLeft <= 12);
+      }
+      if (this.activeExam.secondsLeft <= 0) {
+        this.finishCurrentExam(false);
+      }
+    }, 1000);
+
+    this.renderExamBody();
+  }
+
+  private finishCurrentExam(caughtCheating: boolean): void {
+    if (!this.activeExam || this.activeExam.finishedResult) return;
+    this.stopExamTimer();
+    const res = this.scene.submitExamResult(
+      this.activeExam.courseId,
+      caughtCheating ? 0 : this.activeExam.correctCount,
+      caughtCheating
+    );
+    this.activeExam.caughtCheating = caughtCheating;
+    this.activeExam.finishedResult = res;
+    this.renderExamBody();
+  }
+
+  private renderExamBody(): void {
+    if (!this.examBody) return;
+    this.examBody.innerHTML = '';
+    const state = this.scene.getExamState();
+
+    // Active Exam Room or Result View
+    if (this.activeExam) {
+      const course = getCourseById(this.activeExam.courseId);
+
+      if (this.activeExam.finishedResult) {
+        const fin = this.activeExam.finishedResult;
+        const card = document.createElement('div');
+        card.className = 'exam-result-card';
+
+        const sub = document.createElement('div');
+        sub.style.fontSize = '12.5px';
+        sub.style.color = '#94a3b8';
+        sub.textContent = `${course.id} — ${course.name} (${course.roomLabel})`;
+
+        const gradeEl = document.createElement('div');
+        gradeEl.className = `exam-result-grade${fin.grade.passed ? '' : ' is-fail'}`;
+        gradeEl.textContent = this.activeExam.caughtCheating
+          ? 'F (ĐÌNH CHỈ THI!)'
+          : `${fin.grade.letter} (${fin.grade.point.toFixed(1)})`;
+
+        const detail = document.createElement('p');
+        detail.style.margin = '0';
+        detail.style.fontSize = '13px';
+        detail.style.color = '#e2e8f0';
+        detail.textContent = this.activeExam.caughtCheating
+          ? `🚨 Giám thị bắt gặp bạn liếc bài! Điểm 0 (F), bị trừ -4 ĐRL và nhận +2★ Bảo vệ truy đuổi!`
+          : `Đúng ${this.activeExam.correctCount}/${course.questions.length} câu • CPA tích lũy mới: ${fin.cpaAfter.toFixed(2)}/4.0`;
+
+        card.append(sub, gradeEl, detail);
+
+        if (fin.scholarshipAward > 0) {
+          const sch = document.createElement('div');
+          sch.className = 'quest-reward';
+          sch.textContent = `🏆 Đạt chuẩn ${fin.scholarshipName ?? 'Học bổng'}: +${fin.scholarshipAward.toLocaleString('vi-VN')}đ vào ví sinh viên!`;
+          card.append(sch);
+        }
+
+        const btnRow = document.createElement('div');
+        btnRow.className = 'dir-actions';
+        btnRow.style.justifyContent = 'center';
+        btnRow.style.marginTop = '6px';
+
+        const backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.className = 'btn-secondary';
+        backBtn.textContent = '← Về Bảng Điểm CPA';
+        backBtn.addEventListener('click', () => {
+          this.activeExam = null;
+          this.renderExamBody();
+        });
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'btn-primary';
+        closeBtn.textContent = this.activeExam.caughtCheating ? '🏃 Chạy trốn ngay!' : 'Hoàn tất';
+        closeBtn.addEventListener('click', () => this.examDialog.close('done'));
+
+        btnRow.append(backBtn, closeBtn);
+        card.append(btnRow);
+        this.examBody.append(card);
+        return;
+      }
+
+      // Live Timed Question Screen
+      const ex = this.activeExam;
+      const q = course.questions[ex.questionIndex];
+
+      const head = document.createElement('div');
+      head.className = 'exam-room-head';
+      const leftInfo = document.createElement('div');
+      const strongTitle = document.createElement('strong');
+      strongTitle.textContent = `${course.id} • ${course.name}`;
+      strongTitle.style.color = '#fef08a';
+      const subStep = document.createElement('span');
+      subStep.textContent = ` — Câu ${ex.questionIndex + 1}/${course.questions.length} • Đúng: ${ex.correctCount}`;
+      subStep.style.color = '#cbd5e1';
+      leftInfo.append(strongTitle, subStep);
+
+      const timerPill = document.createElement('span');
+      timerPill.id = 'exam-timer-pill';
+      timerPill.className = `exam-timer-pill${ex.secondsLeft <= 12 ? ' is-low' : ''}`;
+      timerPill.textContent = `⏱ ${ex.secondsLeft}s`;
+      head.append(leftInfo, timerPill);
+
+      const qCard = document.createElement('div');
+      qCard.className = 'exam-question-card';
+      const qPrompt = document.createElement('h3');
+      qPrompt.textContent = q.prompt;
+      qCard.append(qPrompt);
+
+      const optsWrap = document.createElement('div');
+      optsWrap.className = 'exam-options';
+      const labels = ['A', 'B', 'C', 'D'];
+      q.options.forEach((optText, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'exam-option-btn';
+        btn.textContent = `${labels[idx]}. ${optText}`;
+        const isEliminated = ex.eliminatedIndices.includes(idx);
+        btn.disabled = ex.answered || isEliminated;
+        if (ex.answered) {
+          if (idx === q.correctIndex) btn.classList.add('is-correct');
+          else if (idx === ex.selectedIdx) btn.classList.add('is-wrong');
+        }
+        btn.addEventListener('click', () => {
+          if (!this.activeExam || this.activeExam.answered) return;
+          this.activeExam.answered = true;
+          this.activeExam.selectedIdx = idx;
+          if (idx === q.correctIndex) {
+            this.activeExam.correctCount++;
+            this.activeExam.feedbackText = `✅ Chính xác! ${q.explanation}`;
+          } else {
+            this.activeExam.feedbackText = `❌ Chưa đúng! ${q.explanation}`;
+          }
+          this.renderExamBody();
+        });
+        optsWrap.append(btn);
+      });
+      qCard.append(optsWrap);
+
+      if (ex.feedbackText) {
+        const expBox = document.createElement('div');
+        expBox.className = 'exam-explain-box';
+        expBox.textContent = ex.feedbackText;
+        qCard.append(expBox);
+      }
+
+      const lifeRow = document.createElement('div');
+      lifeRow.className = 'exam-lifelines';
+      const leftBtns = document.createElement('div');
+      leftBtns.className = 'exam-lifelines-left';
+
+      const fiftyBtn = document.createElement('button');
+      fiftyBtn.type = 'button';
+      fiftyBtn.className = 'btn-secondary';
+      fiftyBtn.disabled = ex.fiftyUsed || ex.answered;
+      fiftyBtn.textContent = ex.fiftyUsed ? '🎯 50/50 (Đã dùng)' : '🎯 50/50 (Loại 2 đáp án)';
+      fiftyBtn.addEventListener('click', () => {
+        if (!this.activeExam || this.activeExam.fiftyUsed || this.activeExam.answered) return;
+        const wrongIndices = q.options.map((_, i) => i).filter((i) => i !== q.correctIndex);
+        for (let i = wrongIndices.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [wrongIndices[i], wrongIndices[j]] = [wrongIndices[j], wrongIndices[i]];
+        }
+        this.activeExam.eliminatedIndices = wrongIndices.slice(0, 2);
+        this.activeExam.fiftyUsed = true;
+        this.activeExam.feedbackText = '🎯 Đã loại bỏ 2 phương án sai!';
+        this.renderExamBody();
+      });
+
+      const cheatBtn = document.createElement('button');
+      cheatBtn.type = 'button';
+      cheatBtn.className = 'btn-secondary';
+      cheatBtn.disabled = ex.cheatUsed || ex.answered;
+      cheatBtn.textContent = ex.cheatUsed ? '👀 Liếc bài (Đã dùng)' : '👀 Liếc bài bàn bên (Rủi ro)';
+      cheatBtn.addEventListener('click', () => {
+        if (!this.activeExam || this.activeExam.cheatUsed || this.activeExam.answered) return;
+        this.activeExam.cheatUsed = true;
+        const safe = Math.random() < 0.55;
+        if (safe) {
+          this.activeExam.answered = true;
+          this.activeExam.selectedIdx = q.correctIndex;
+          this.activeExam.correctCount++;
+          this.activeExam.feedbackText = `🤫 Liếc trộm thành công! Giám thị không để ý. ${q.explanation}`;
+          this.renderExamBody();
+        } else {
+          this.finishCurrentExam(true);
+        }
+      });
+
+      leftBtns.append(fiftyBtn, cheatBtn);
+      lifeRow.append(leftBtns);
+
+      if (ex.answered) {
+        const nextBtn = document.createElement('button');
+        nextBtn.type = 'button';
+        nextBtn.className = 'btn-primary';
+        const isLast = ex.questionIndex >= course.questions.length - 1;
+        nextBtn.textContent = isLast ? '📩 Nộp bài & Chấm điểm' : 'Câu tiếp theo →';
+        nextBtn.addEventListener('click', () => {
+          if (!this.activeExam) return;
+          if (this.activeExam.questionIndex >= course.questions.length - 1) {
+            this.finishCurrentExam(false);
+          } else {
+            this.activeExam.questionIndex++;
+            this.activeExam.answered = false;
+            this.activeExam.selectedIdx = null;
+            this.activeExam.eliminatedIndices = [];
+            this.activeExam.feedbackText = null;
+            this.renderExamBody();
+          }
+        });
+        lifeRow.append(nextBtn);
+      }
+
+      this.examBody.append(head, qCard, lifeRow);
+      return;
+    }
+
+    // Dashboard View
+    const hero = document.createElement('div');
+    hero.className = 'exam-hero';
+    const heroMeta = document.createElement('div');
+    heroMeta.className = 'exam-hero-meta';
+    const heroH2 = document.createElement('h2');
+    heroH2.textContent = `Hồ sơ Học vụ • ${state.cpaSummary.standing}`;
+    const heroP = document.createElement('p');
+    const buffTxt = state.studyBuffActive
+      ? 'Đang có buff Ôn bài (+10s thời gian làm bài)'
+      : 'Gợi ý: Ngồi bàn học Tạ Quang Bửu hoặc vào đúng Tòa thi để +10s!';
+    const schTxt =
+      state.scholarshipTierClaimed > 0
+        ? `Học bổng cao nhất đã nhận: Mức ${state.scholarshipTierClaimed}`
+        : 'Đạt CPA ≥ 2.50 / 3.20 / 3.60 để nhận Học bổng 200k – 600k!';
+    heroP.textContent = `Đã qua: ${state.cpaSummary.passedCount}/${EXAM_COURSES.length} môn (${state.cpaSummary.totalCreditsPassed} TC) • Kiến thức: ${state.knowledge} KT. ${buffTxt}. ${schTxt}`;
+    heroMeta.append(heroH2, heroP);
+
+    const cpaBadge = document.createElement('div');
+    cpaBadge.className = 'exam-cpa-badge';
+    const cpaSpan = document.createElement('span');
+    cpaSpan.textContent = 'CPA Hệ 4.0';
+    const cpaStrong = document.createElement('strong');
+    cpaStrong.textContent = state.cpaSummary.cpa.toFixed(2);
+    const cpaSmall = document.createElement('small');
+    cpaSmall.textContent = `${state.cpaSummary.passedCount}/${EXAM_COURSES.length} môn đạt`;
+    cpaBadge.append(cpaSpan, cpaStrong, cpaSmall);
+
+    hero.append(heroMeta, cpaBadge);
+    this.examBody.append(hero);
+
+    const grid = document.createElement('div');
+    grid.className = 'exam-course-grid';
+
+    for (const c of EXAM_COURSES) {
+      const rec = state.records[c.id];
+      const card = document.createElement('div');
+      card.className = `exam-course-card${rec?.passed ? ' is-passed' : ''}`;
+
+      const head = document.createElement('div');
+      head.className = 'exam-course-head';
+      const titleBox = document.createElement('div');
+      const titleStrong = document.createElement('strong');
+      titleStrong.textContent = `${c.id} — ${c.name} (${c.credits} TC)`;
+      const subRoom = document.createElement('small');
+      subRoom.textContent = `📍 ${c.roomLabel} (${c.buildingName})`;
+      titleBox.append(titleStrong, subRoom);
+
+      const pill = document.createElement('span');
+      pill.className = 'exam-grade-pill';
+      if (rec) {
+        pill.textContent = `${rec.letterGrade} (${rec.gradePoint.toFixed(1)})`;
+        if (rec.gradePoint >= 3.5) pill.classList.add('is-high');
+        else if (rec.passed) pill.classList.add('is-mid');
+        else pill.classList.add('is-fail');
+      } else {
+        pill.textContent = 'Chưa thi';
+      }
+      head.append(titleBox, pill);
+
+      const foot = document.createElement('div');
+      foot.className = 'exam-course-foot';
+      const attemptsSpan = document.createElement('span');
+      attemptsSpan.textContent = rec ? `Tốt nhất: ${rec.bestCorrect}/5 (${rec.attempts} lượt)` : 'Thi lần đầu: Miễn phí';
+
+      const actBox = document.createElement('div');
+      actBox.className = 'dir-actions';
+
+      const gpsBtn = document.createElement('button');
+      gpsBtn.type = 'button';
+      gpsBtn.className = 'btn-secondary';
+      gpsBtn.textContent = 'GPS';
+      gpsBtn.addEventListener('click', () => {
+        this.scene.setGpsTarget(c.gps);
+        this.examDialog.close('gps');
+        this.showToast(`Đã ghim GPS tới phòng thi ${c.name} (${c.gps.name}).`, 'info');
+      });
+
+      const takeBtn = document.createElement('button');
+      takeBtn.type = 'button';
+      takeBtn.className = rec && rec.gradePoint >= 4.0 ? 'btn-secondary' : 'btn-primary';
+      if (!rec) {
+        takeBtn.textContent = 'Vào Thi';
+      } else if (!rec.passed) {
+        takeBtn.textContent = `Thi lại (${Math.round(c.retakeFee / 1000)}k)`;
+      } else if (rec.gradePoint < 4.0) {
+        takeBtn.textContent = `Cải thiện (${Math.round(c.improveFee / 1000)}k)`;
+      } else {
+        takeBtn.textContent = '🏆 Đã A+';
+        takeBtn.disabled = true;
+      }
+      takeBtn.addEventListener('click', () => {
+        this.startExamForCourse(c.id);
+      });
+
+      actBox.append(gpsBtn, takeBtn);
+      foot.append(attemptsSpan, actBox);
+      card.append(head, foot);
+      grid.append(card);
+    }
+
+    this.examBody.append(grid);
   }
 
   public openJournal(tab?: 'quests' | 'eggs' | 'items'): void {

@@ -5,6 +5,7 @@ import rawMapData from '../data/hustMapData.json';
 import { getBuildingInterior } from '../data/interiors';
 import { getPlaceInfoForBuilding, getPlaceInfoForLandmark } from '../data/placeInfo';
 import { EASTER_EGGS, isHourInRange, QUESTS } from '../data/quests';
+import { computeCpa, EXAM_COURSES, getCourseById, scoreToHustGrade } from '../data/exams';
 import { DELIVERY_JOBS, SHOP_UPGRADES, STORY_CHAPTERS } from '../data/story';
 import { ElevatorSystem } from '../systems/ElevatorSystem';
 import { FloorNavigator } from '../systems/FloorNavigator';
@@ -20,6 +21,8 @@ import {
   ElevatorCabinState,
   ElevatorDoorDef,
   EnterableBuildingId,
+  ExamCourseId,
+  ExamRecord,
   ExitDoorDef,
   FloorLayout,
   HustMapData,
@@ -77,11 +80,23 @@ export interface HudCallbacks {
   onOpenPoolGame: (config: PoolMatchConfig) => void;
   onOpenJournal: () => void;
   onOpenPhone: () => void;
+  onOpenExam: (courseId?: ExamCourseId) => void;
   onMissionBanner: (payload: { badge: string; title: string; subtitle: string; tone: 'gold' | 'cyan' | 'danger' }) => void;
   getMinimapCanvas: () => HTMLCanvasElement | null;
 }
 
 const SAVE_STORAGE_KEY = 'hust_sandbox_save_v1';
+
+export interface ExamStateSnapshot {
+  records: Record<string, ExamRecord>;
+  cpaSummary: ReturnType<typeof computeCpa>;
+  knowledge: number;
+  money: number;
+  currentBuildingId: string | null;
+  studyBuffActive: boolean;
+  items: string[];
+  scholarshipTierClaimed: number;
+}
 
 export interface PhoneStateSnapshot {
   storyChapter: number;
@@ -148,6 +163,12 @@ export interface GameSnapshot {
   wantedCooldownPct: number;
   soundMuted: boolean;
   radioOn: boolean;
+  cpa: number;
+  examsPassed: number;
+  examsTotal: number;
+  minimapVisible: boolean;
+  zenHud: boolean;
+  studyBuffActive: boolean;
 }
 
 interface OverworldDropDef {
@@ -292,6 +313,13 @@ export class HustWorldScene extends Phaser.Scene {
   }> = [];
   private escapeTimer = 0;
   private readonly escapeDuration = 16;
+
+  // Exam Season, CPA Transcript, Scholarships & Streamlined HUD Toggles
+  private examRecords: Record<string, ExamRecord> = {};
+  private scholarshipTierClaimed = 0;
+  private minimapVisible = true;
+  private zenHud = false;
+  private studyBuffActive = false;
 
   // Performance caches & exploration save state
   private lastPromptText: string | null = '__init__';
@@ -506,6 +534,15 @@ export class HustWorldScene extends Phaser.Scene {
     });
     kb.on('keydown-H', (e: KeyboardEvent) => {
       if (!e.repeat && !this.isUiBlocked()) this.honkVehicleHorn();
+    });
+    kb.on('keydown-N', (e: KeyboardEvent) => {
+      if (!e.repeat && !this.isUiBlocked()) this.toggleMinimapVisible();
+    });
+    kb.on('keydown-K', (e: KeyboardEvent) => {
+      if (!e.repeat && !this.isUiBlocked()) this.callbacks?.onOpenExam();
+    });
+    kb.on('keydown-V', (e: KeyboardEvent) => {
+      if (!e.repeat && !this.isUiBlocked()) this.toggleZenHud();
     });
     kb.on('keydown', (event: KeyboardEvent) => {
       if (this.isUiBlocked()) return;
@@ -1803,7 +1840,9 @@ export class HustWorldScene extends Phaser.Scene {
     this.minimapTimer += dt;
     if (this.minimapTimer >= 0.1) {
       this.minimapTimer = 0;
-      this.renderMinimap();
+      if (this.minimapVisible) {
+        this.renderMinimap();
+      }
     }
   }
 
@@ -3285,6 +3324,194 @@ export class HustWorldScene extends Phaser.Scene {
     this.cycleVehicleMode();
   }
 
+  public toggleMinimapVisible(): void {
+    this.minimapVisible = !this.minimapVisible;
+    this.soundSystem.playClick();
+    if (this.minimapVisible) {
+      this.renderMinimap();
+    }
+    this.emitHudSnapshot();
+    this.saveProgress();
+  }
+
+  public toggleZenHud(): void {
+    this.zenHud = !this.zenHud;
+    this.soundSystem.playClick();
+    this.callbacks?.onToast(
+      this.zenHud ? '👁 Chế độ Gọn HUD [V]: Đã bật (thoáng tầm nhìn tối đa)!' : '👁 Đã khôi phục đầy đủ giao diện HUD [V].',
+      'info'
+    );
+    this.emitHudSnapshot();
+    this.saveProgress();
+  }
+
+  public getExamState(): ExamStateSnapshot {
+    return {
+      records: { ...this.examRecords },
+      cpaSummary: computeCpa(this.examRecords),
+      knowledge: this.knowledge,
+      money: this.money,
+      currentBuildingId: this.navigator.location.mode === 'interior' ? this.navigator.location.buildingId : null,
+      studyBuffActive: this.studyBuffActive,
+      items: Array.from(this.items),
+      scholarshipTierClaimed: this.scholarshipTierClaimed,
+    };
+  }
+
+  public payExamFeeIfNeeded(courseId: ExamCourseId): { ok: boolean; reason?: string; bonusSeconds: number } {
+    const course = getCourseById(courseId);
+    const existing = this.examRecords[courseId];
+    const fee = !existing ? 0 : existing.passed ? course.improveFee : course.retakeFee;
+
+    if (fee > 0 && this.money < fee) {
+      const label = existing && !existing.passed ? 'học phí Học lại' : 'lệ phí Thi cải thiện';
+      this.callbacks?.onToast(`Không đủ ${fee.toLocaleString('vi-VN')}đ đóng ${label} môn ${course.id}!`, 'warn');
+      return { ok: false, reason: `Cần ${fee.toLocaleString('vi-VN')}đ`, bonusSeconds: 0 };
+    }
+
+    if (fee > 0) {
+      this.money -= fee;
+      this.emitHudSnapshot();
+      this.saveProgress();
+    }
+
+    let bonusSeconds = 0;
+    if (this.navigator.location.mode === 'interior' && this.navigator.location.buildingId === course.buildingId) {
+      bonusSeconds += 10;
+    }
+    if (this.studyBuffActive || this.knowledge >= 6) {
+      bonusSeconds += 10;
+    }
+    if ((courseId === 'MI1111' || courseId === 'MI1141') && (this.items.has('vo_giai_tich') || this.items.has('to_cong_thuc_bay'))) {
+      bonusSeconds += 10;
+    } else if (courseId === 'IT1110' && this.items.has('usb_icpc')) {
+      bonusSeconds += 10;
+    }
+    this.startQuest('q_exam_season', true);
+    return { ok: true, bonusSeconds };
+  }
+
+  public submitExamResult(
+    courseId: ExamCourseId,
+    correctCount: number,
+    caughtCheating: boolean
+  ): {
+    grade: ReturnType<typeof scoreToHustGrade>;
+    cpaAfter: number;
+    scholarshipAward: number;
+    scholarshipName?: string;
+  } {
+    const course = getCourseById(courseId);
+    const prev = this.examRecords[courseId];
+    this.stamina = Math.max(0, this.stamina - 8);
+    this.studyBuffActive = false;
+
+    if (caughtCheating) {
+      const grade = scoreToHustGrade(0, 5);
+      const bestCorrect = prev?.bestCorrect ?? 0;
+      const keepPrevPassed = Boolean(prev?.passed);
+      this.examRecords[courseId] = {
+        courseId,
+        bestCorrect,
+        totalQuestions: 5,
+        letterGrade: prev?.passed ? prev.letterGrade : grade.letter,
+        gradePoint: prev?.passed ? prev.gradePoint : grade.point,
+        attempts: (prev?.attempts ?? 0) + 1,
+        passed: keepPrevPassed,
+      };
+      this.drl = Math.max(0, this.drl - 4);
+      this.addAlertStars(2);
+      this.soundSystem.playBusted();
+      this.callbacks?.onMissionBanner({
+        badge: 'ĐÌNH CHỈ PHÒNG THI',
+        title: `Gian lận môn ${course.id} — ${course.name}`,
+        subtitle: 'Điểm 0 (F) • -4 ĐRL • +2★ Bảo vệ đang chờ ngoài cửa!',
+        tone: 'danger',
+      });
+      const summary = computeCpa(this.examRecords);
+      this.emitHudSnapshot();
+      this.saveProgress();
+      return { grade, cpaAfter: summary.cpa, scholarshipAward: 0 };
+    }
+
+    const grade = scoreToHustGrade(correctCount, 5);
+    const isBest = !prev || correctCount >= prev.bestCorrect;
+    const finalCorrect = isBest ? correctCount : prev.bestCorrect;
+    const finalGrade = scoreToHustGrade(finalCorrect, 5);
+    const wasFirstPass = Boolean(!prev?.passed && finalGrade.passed);
+
+    this.examRecords[courseId] = {
+      courseId,
+      bestCorrect: finalCorrect,
+      totalQuestions: 5,
+      letterGrade: finalGrade.letter,
+      gradePoint: finalGrade.point,
+      attempts: (prev?.attempts ?? 0) + 1,
+      passed: finalGrade.passed,
+    };
+
+    if (wasFirstPass) {
+      this.knowledge += 2;
+      this.drl += 2;
+    }
+
+    const summary = computeCpa(this.examRecords);
+    let scholarshipAward = 0;
+    let scholarshipName: string | undefined;
+
+    if (summary.passedCount === EXAM_COURSES.length) {
+      this.completeQuest('q_exam_season', true);
+      const tierTable = [
+        { tier: 3, minCpa: 3.6, money: 600000, drl: 10, name: 'Học bổng Xuất sắc HUST (Loại A)' },
+        { tier: 2, minCpa: 3.2, money: 400000, drl: 7, name: 'Học bổng Giỏi HUST (Loại B)' },
+        { tier: 1, minCpa: 2.5, money: 200000, drl: 4, name: 'Học bổng Khuyến khích HUST' },
+      ];
+      const hit = tierTable.find((t) => summary.cpa >= t.minCpa);
+      if (hit && hit.tier > this.scholarshipTierClaimed) {
+        const prevMoney = [0, 200000, 400000, 600000][this.scholarshipTierClaimed] ?? 0;
+        const prevDrl = [0, 4, 7, 10][this.scholarshipTierClaimed] ?? 0;
+        scholarshipAward = Math.max(0, hit.money - prevMoney);
+        const drlGain = Math.max(0, hit.drl - prevDrl);
+        this.scholarshipTierClaimed = hit.tier;
+        this.money += scholarshipAward;
+        this.drl += drlGain;
+        scholarshipName = hit.name;
+      }
+      if (summary.cpa >= 3.99) {
+        this.unlockEasterEgg('ee_cpa_40', true);
+      }
+    } else if (summary.passedCount >= 1) {
+      this.advanceQuest('q_exam_season', 2);
+    }
+
+    if (scholarshipAward > 0 && scholarshipName) {
+      this.soundSystem.playMissionPassed();
+      this.callbacks?.onMissionBanner({
+        badge: `🎓 ĐỖ KỲ I • CPA ${summary.cpa.toFixed(2)}`,
+        title: scholarshipName,
+        subtitle: `+${scholarshipAward.toLocaleString('vi-VN')}đ Học bổng Bách khoa!`,
+        tone: 'gold',
+      });
+    } else if (grade.passed) {
+      this.soundSystem.playPickup();
+      this.callbacks?.onToast(
+        `🎓 ${course.id} (${course.name}): Đạt ${grade.letter} (${grade.point.toFixed(1)}) • CPA hiện tại: ${summary.cpa.toFixed(2)}`,
+        'success'
+      );
+    } else {
+      this.soundSystem.playBusted();
+      this.callbacks?.onToast(
+        `❌ ${course.id}: Trượt môn (${grade.letter})! Ôn lại kiến thức hoặc đóng học phí Thi lại ở Cổng Kỳ Thi [K].`,
+        'warn'
+      );
+    }
+
+    this.checkStoryProgression();
+    this.emitHudSnapshot();
+    this.saveProgress();
+    return { grade, cpaAfter: summary.cpa, scholarshipAward, scholarshipName };
+  }
+
   public getJournalState(): JournalStateSnapshot {
     return {
       flags: Array.from(this.flags),
@@ -3354,6 +3581,10 @@ export class HustWorldScene extends Phaser.Scene {
     } else if (choice.action === 'open_journal') {
       this.endDialogue();
       this.callbacks?.onOpenJournal();
+    } else if (choice.action === 'open_exam') {
+      const cid = choice.examCourseId;
+      this.endDialogue();
+      this.callbacks?.onOpenExam(cid);
     } else if (choice.action === 'fast_travel' && choice.travelTarget) {
       const target = choice.travelTarget;
       this.endDialogue();
@@ -3393,6 +3624,11 @@ export class HustWorldScene extends Phaser.Scene {
         hasRunningShoes: boolean;
         deliveriesCompleted: number;
         phoneMessages: PhoneMessage[];
+        examRecords: Record<string, ExamRecord>;
+        scholarshipTierClaimed: number;
+        minimapVisible: boolean;
+        zenHud: boolean;
+        studyBuffActive: boolean;
       }>;
       if (typeof saved.hasRunningShoes === 'boolean' && saved.hasRunningShoes) {
         this.hasRunningShoes = true;
@@ -3407,6 +3643,13 @@ export class HustWorldScene extends Phaser.Scene {
       if (typeof saved.ownedBike === 'boolean') this.ownedBike = saved.ownedBike;
       if (typeof saved.ownedMoto === 'boolean') this.ownedMoto = saved.ownedMoto;
       if (typeof saved.deliveriesCompleted === 'number') this.deliveriesCompleted = Math.max(0, saved.deliveriesCompleted);
+      if (typeof saved.scholarshipTierClaimed === 'number') this.scholarshipTierClaimed = Math.max(0, saved.scholarshipTierClaimed);
+      if (typeof saved.minimapVisible === 'boolean') this.minimapVisible = saved.minimapVisible;
+      if (typeof saved.zenHud === 'boolean') this.zenHud = saved.zenHud;
+      if (typeof saved.studyBuffActive === 'boolean') this.studyBuffActive = saved.studyBuffActive;
+      if (saved.examRecords && typeof saved.examRecords === 'object') {
+        this.examRecords = saved.examRecords;
+      }
       if (Array.isArray(saved.phoneMessages) && saved.phoneMessages.length > 0) {
         this.phoneMessages = saved.phoneMessages;
       }
@@ -3458,6 +3701,11 @@ export class HustWorldScene extends Phaser.Scene {
           hasRunningShoes: this.hasRunningShoes,
           deliveriesCompleted: this.deliveriesCompleted,
           phoneMessages: this.phoneMessages.slice(0, 24),
+          examRecords: this.examRecords,
+          scholarshipTierClaimed: this.scholarshipTierClaimed,
+          minimapVisible: this.minimapVisible,
+          zenHud: this.zenHud,
+          studyBuffActive: this.studyBuffActive,
         })
       );
     } catch {
@@ -3565,12 +3813,16 @@ export class HustWorldScene extends Phaser.Scene {
       if (act.prop.kind === 'qr_attendance' && this.navigator.location.buildingId === 'd3_d5') {
         this.setFlagAndCheckCombos('scanned_d3d5_qr');
       }
+      if (act.prop.kind === 'desk') {
+        this.studyBuffActive = true;
+      }
       if (act.prop.setFlag) this.setFlagAndCheckCombos(act.prop.setFlag);
       if (act.prop.giveItem) this.items.add(act.prop.giveItem);
       if (act.prop.advanceQuest) this.advanceQuest(act.prop.advanceQuest.id, act.prop.advanceQuest.step);
       if (act.prop.unlockEasterEggId) this.unlockEasterEgg(act.prop.unlockEasterEggId, true);
       if (act.prop.giveItem) this.soundSystem.playPickup();
-      this.callbacks?.onToast(act.prop.message, act.prop.giveItem ? 'success' : 'info');
+      const extraStudy = act.prop.kind === 'desk' && !act.prop.giveItem ? ' (+10s Buff Ôn thi [K]!)' : '';
+      this.callbacks?.onToast(act.prop.message + extraStudy, act.prop.giveItem ? 'success' : 'info');
       this.checkStoryProgression();
       this.emitHudSnapshot();
       this.saveProgress();
@@ -4064,6 +4316,8 @@ export class HustWorldScene extends Phaser.Scene {
       : 'Đã hoàn thành 6 Chương Cốt truyện! Tự do lái Wave Đỏ, chạy Ship Đồ [P] & săn 8 Easter Eggs.';
     const unreadSmsCount = this.phoneMessages.filter((m) => m.unread).length;
 
+    const cpaSummary = computeCpa(this.examRecords);
+
     this.callbacks?.onStateChange({
       mode: this.navigator.location.mode,
       buildingId: this.navigator.location.buildingId,
@@ -4114,6 +4368,12 @@ export class HustWorldScene extends Phaser.Scene {
       wantedCooldownPct: this.alertStars > 0 ? Math.min(1, this.escapeTimer / this.escapeDuration) : 0,
       soundMuted: this.soundSystem.muted,
       radioOn: this.soundSystem.radioOn,
+      cpa: cpaSummary.cpa,
+      examsPassed: cpaSummary.passedCount,
+      examsTotal: EXAM_COURSES.length,
+      minimapVisible: this.minimapVisible,
+      zenHud: this.zenHud,
+      studyBuffActive: this.studyBuffActive,
     });
   }
 

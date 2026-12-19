@@ -422,6 +422,7 @@ export function buildNpcsForArchetype(
             text: '"Chào em! Khu C10 – ITIMS quy tụ Khoa Vật lý Kỹ thuật và Viện Đào tạo Quốc tế về Khoa học Vật liệu (ITIMS), hợp tác sâu với Pháp & Nhật Bản trong nghiên cứu vi mạch bán dẫn, nano và cảm biến."',
             choices: [
               { label: 'Xem mô hình nghiên cứu chip & vật liệu nano (+1 Kiến thức)', nextId: 'ok', knowledgeDelta: 1 },
+              { label: '📝 Dự thi học phần Vật lý Đại cương 1 (PH1110)', action: 'open_exam', examCourseId: 'PH1110' },
               { label: 'Dạ em cảm ơn thầy!' },
             ],
           },
@@ -644,6 +645,7 @@ export function buildNpcsForArchetype(
                   choices: [
                     { label: 'Ngành IT có phải đang "thoái trào" như trên mạng nói không thầy?', setFlag: 'talked_soict_prof', nextId: 'meta' },
                     { label: 'Thầy cho em xin lời khuyên học IT1 kỳ đầu ạ! (+1 Kiến thức)', setFlag: 'talked_soict_prof', nextId: 'advice', knowledgeDelta: 1 },
+                    { label: '📝 Dự thi học phần Tin học Đại cương (IT1110)', action: 'open_exam', examCourseId: 'IT1110' },
                     { label: 'Dạ em đi tham quan lab tầng trên ạ!' },
                   ],
                 },
@@ -884,6 +886,12 @@ export function buildNpcsForArchetype(
                   ]
                 : []),
               { label: 'Nghe giảng tập trung 15 phút (+1 Kiến thức, -4 Thể lực)', nextId: 'learn', knowledgeDelta: 1, staminaDelta: -4 },
+              ...(floor >= 2
+                ? [
+                    { label: '📝 Vào phòng thi học phần Giải tích 1 (MI1111)', action: 'open_exam' as const, examCourseId: 'MI1111' as const },
+                    { label: '📝 Vào phòng thi Đại số Tuyến tính (MI1141)', action: 'open_exam' as const, examCourseId: 'MI1141' as const },
+                  ]
+                : []),
               { label: 'Hỏi tin đồn quanh khu giảng đường', nextId: 'rumor' },
               { label: 'Chào và đi khám phá các phòng khác' },
             ],

@@ -104,6 +104,55 @@ body {
   cursor: pointer;
 }
 
+.mini-close-btn {
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+}
+
+.mini-close-btn:hover {
+  background: rgba(185, 28, 28, 0.95);
+  color: #ffffff;
+}
+
+.minimap-collapsed-pill {
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  color: #fef08a;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  border-color: rgba(250, 204, 21, 0.45);
+}
+
+.minimap-collapsed-pill:hover {
+  background: rgba(127, 29, 29, 0.92);
+  border-color: #fde047;
+}
+
+.minimap-collapsed-pill kbd {
+  background: #0f172a;
+  border: 1px solid rgba(250, 204, 21, 0.5);
+  color: #fde047;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-family: inherit;
+}
+
+body.zen-hud .minimap-wrap,
+body.zen-hud .minimap-collapsed-pill,
+body.zen-hud .status-wrap,
+body.zen-hud .story-bar,
+body.zen-hud .controls-bar,
+body.zen-hud .floor-panel {
+  display: none !important;
+}
+
 #minimap-canvas {
   display: block;
   border-radius: 6px;
@@ -147,24 +196,75 @@ body {
 .status-wrap {
   top: 12px;
   right: 12px;
-  padding: 10px 12px;
-  width: 266px;
+  padding: 9px 11px;
+  width: 248px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   font-size: 12px;
 }
 
 .status-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.status-clock-row {
+  justify-content: space-between;
+}
+
+.hud-clock-text {
+  font-size: 12px;
+  color: #f8fafc;
+}
+
+.hud-quick-toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
 }
 
 .status-row .label {
   color: #94a3b8;
-  width: 54px;
+  width: 44px;
   flex-shrink: 0;
+  font-size: 11px;
+}
+
+.status-triple {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.hud-cpa-chip {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  background: rgba(127, 29, 29, 0.55);
+  color: #fef9c3;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hud-cpa-chip:hover {
+  background: rgba(170, 29, 43, 0.9);
+  border-color: #fde047;
+}
+
+.hud-cpa-chip strong {
+  color: #fde047;
 }
 
 .money {
@@ -235,7 +335,7 @@ body {
 /* Vertical Multi-Floor Stack Panel */
 .floor-panel {
   right: 12px;
-  top: 294px;
+  top: 245px;
   width: 210px;
   padding: 10px;
 }
@@ -336,13 +436,14 @@ body {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
-  padding: 6px 14px;
+  padding: 5px 12px;
   border-radius: 8px;
   font-size: 11px;
   color: #cbd5e1;
+  white-space: nowrap;
 }
 
 .controls-bar b {
@@ -1658,8 +1759,47 @@ dialog::backdrop {
   margin-top: 2px;
 }
 
+.hud-app-row-3 {
+  grid-template-columns: 1.2fr 1fr 0.85fr;
+}
+
 .hud-app-row .journal-trigger-btn {
   margin-top: 0;
+  padding: 4px 6px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.exam-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: #7f1d1d;
+  border: 1px solid rgba(250, 204, 21, 0.5);
+  border-radius: 6px;
+  padding: 4px 7px;
+  color: #fef9c3;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.exam-trigger-btn:hover {
+  background: #aa1d2b;
+  border-color: #fde047;
+}
+
+.exam-trigger-btn kbd {
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(250, 204, 21, 0.5);
+  color: #fde047;
+  border-radius: 4px;
+  padding: 1px 4px;
+  font-size: 9.5px;
+  font-family: inherit;
 }
 
 .phone-trigger-btn {
@@ -1785,4 +1925,284 @@ dialog::backdrop {
   font-size: 11.5px;
   color: #cbd5e1;
   line-height: 1.4;
+}
+
+/* Modal 8: HUST Exam Season & CPA Transcript [K] */
+#exam-dialog {
+  width: min(760px, 95vw);
+  border-radius: 14px;
+}
+
+.exam-body {
+  padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 78vh;
+  overflow-y: auto;
+}
+
+.exam-hero {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14px;
+  align-items: center;
+  background: linear-gradient(135deg, rgba(127, 29, 29, 0.42), rgba(30, 41, 59, 0.95));
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  border-radius: 12px;
+  padding: 12px 15px;
+}
+
+.exam-hero-meta h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: #fef08a;
+}
+
+.exam-hero-meta p {
+  margin: 0;
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+
+.exam-cpa-badge {
+  text-align: center;
+  min-width: 116px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+}
+
+.exam-cpa-badge span {
+  display: block;
+  font-size: 10.5px;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.exam-cpa-badge strong {
+  display: block;
+  font-size: 24px;
+  line-height: 1.15;
+  color: #4ade80;
+}
+
+.exam-cpa-badge small {
+  font-size: 11px;
+  color: #fde047;
+}
+
+.exam-course-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 680px) {
+  .exam-course-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.exam-course-card {
+  background: #1e293b;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 11px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.exam-course-card.is-passed {
+  border-color: rgba(74, 222, 128, 0.45);
+}
+
+.exam-course-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.exam-course-head strong {
+  font-size: 13px;
+  color: #f8fafc;
+}
+
+.exam-course-head small {
+  display: block;
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.exam-grade-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.exam-grade-pill.is-high {
+  color: #4ade80;
+  border-color: #22c55e;
+}
+
+.exam-grade-pill.is-mid {
+  color: #fde047;
+  border-color: #eab308;
+}
+
+.exam-grade-pill.is-fail {
+  color: #fca5a5;
+  border-color: #ef4444;
+}
+
+.exam-course-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+}
+
+.exam-room-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: #1e293b;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+}
+
+.exam-timer-pill {
+  font-weight: 800;
+  font-size: 13px;
+  color: #4ade80;
+  background: rgba(15, 23, 42, 0.9);
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(74, 222, 128, 0.5);
+}
+
+.exam-timer-pill.is-low {
+  color: #fca5a5;
+  border-color: #ef4444;
+}
+
+.exam-question-card {
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.exam-question-card h3 {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: #fef9c3;
+}
+
+.exam-options {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.exam-option-btn {
+  text-align: left;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: #1e293b;
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.exam-option-btn:hover:not(:disabled) {
+  background: rgba(170, 29, 43, 0.8);
+  border-color: #fde047;
+}
+
+.exam-option-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  text-decoration: line-through;
+}
+
+.exam-option-btn.is-correct {
+  background: rgba(21, 128, 61, 0.9);
+  border-color: #4ade80;
+}
+
+.exam-option-btn.is-wrong {
+  background: rgba(185, 28, 28, 0.9);
+  border-color: #fca5a5;
+}
+
+.exam-lifelines {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.exam-lifelines-left {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.exam-explain-box {
+  background: rgba(30, 41, 59, 0.95);
+  border-left: 3px solid #38bdf8;
+  padding: 8px 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #e2e8f0;
+  line-height: 1.45;
+}
+
+.exam-result-card {
+  background: linear-gradient(155deg, rgba(30, 41, 59, 0.96), rgba(15, 23, 42, 0.98));
+  border: 1px solid rgba(250, 204, 21, 0.5);
+  border-radius: 12px;
+  padding: 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.exam-result-grade {
+  font-size: 36px;
+  font-weight: 900;
+  color: #4ade80;
+  line-height: 1.1;
+}
+
+.exam-result-grade.is-fail {
+  color: #ef4444;
 }

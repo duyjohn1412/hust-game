@@ -381,7 +381,8 @@ export interface DialogueChoice {
   unlockEasterEggId?: string;
   toastMessage?: string;
   toastTone?: 'info' | 'warn' | 'success';
-  action?: 'unlock_tqb_qr' | 'open_map' | 'clear_alert' | 'open_journal' | 'fast_travel';
+  action?: 'unlock_tqb_qr' | 'open_map' | 'clear_alert' | 'open_journal' | 'fast_travel' | 'open_exam';
+  examCourseId?: ExamCourseId;
   travelTarget?: { x: number; y: number; label: string };
 }
 
@@ -494,6 +495,38 @@ export interface ShopUpgradeDef {
   price: number;
   description: string;
   oneTime: boolean;
+}
+
+export type ExamCourseId = 'MI1111' | 'MI1141' | 'IT1110' | 'PH1110';
+
+export interface ExamQuestionDef {
+  prompt: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface ExamCourseDef {
+  id: ExamCourseId;
+  name: string;
+  credits: number;
+  buildingId: string;
+  buildingName: string;
+  roomLabel: string;
+  gps: { name: string; x: number; y: number };
+  retakeFee: number;
+  improveFee: number;
+  questions: ExamQuestionDef[];
+}
+
+export interface ExamRecord {
+  courseId: ExamCourseId;
+  bestCorrect: number;
+  totalQuestions: number;
+  letterGrade: string;
+  gradePoint: number;
+  attempts: number;
+  passed: boolean;
 }
 
 export interface FloorLayout {
